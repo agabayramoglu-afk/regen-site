@@ -1,7 +1,7 @@
 // Karakalem saha ve Regen vurgu dili. Hem düzenleyici hem salt-okunur görünüm kullanır.
 import type { PointerEvent as RPointerEvent, Ref } from "react";
 
-import { geometri, type Geometri, type Isaret, type Oyuncu, type Tahta } from "@/lib/regen/board";
+import { EGRI_TURLERI, egriNoktalari, geometri, VARSAYILAN_EGRI, type Geometri, type Isaret, type Oyuncu, type Tahta } from "@/lib/regen/board";
 
 export const RENK = {
   turuncu: "#F94B02",
@@ -30,6 +30,10 @@ type Props = {
   onTopDown?: (e: RPointerEvent<SVGGElement>) => void;
   onIsaretDown?: (id: string, e: RPointerEvent<SVGGElement>) => void;
   imlec?: string;
+  /** Taşı aracındayken okların eğriliğini ayarlayan tutamakları göster. */
+  tutamaklar?: boolean;
+  seciliIsaret?: string | null;
+  onTutamakDown?: (id: string, e: RPointerEvent<SVGGElement>) => void;
   /** Arka plan görselinin adresini değiştirmek için (ör. dışa aktarmada gömülü veri). */
   gorselAdresi?: string;
 };
@@ -57,10 +61,8 @@ function IsaretCiz({ m, g, onDown }: { m: Isaret; g: Geometri; onDown?: IsaretDo
 
   if (m.tur === "pas" || m.tur === "kosu" || m.tur === "rakip") {
     const renk = m.tur === "rakip" ? (g.gorselli ? RENK.tebesir : RENK.murekkep) : RENK.turuncu;
-    const dx = bx - ax, dy = by - ay;
-    const len = Math.hypot(dx, dy) || 1;
-    const cx = (ax + bx) / 2 - (dy / len) * len * 0.12;
-    const cy = (ay + by) / 2 + (dx / len) * len * 0.12;
+    // Eğrilik ekran koordinatında hesaplanır; tüm görünümler dönme olduğu için yön korunur.
+    const [cx, cy] = egriNoktalari([ax, ay], [bx, by], m.e ?? VARSAYILAN_EGRI).kontrol;
     const kesik = m.tur === "pas" ? undefined : "22 16";
     return (
       <g {...ortak}>
@@ -285,6 +287,27 @@ export function TahtaSvg(p: Props) {
       {tahta.isaretler.filter((m) => m.tur === "etiket" || m.tur === "soru" || m.tur === "olcu").map((m) => (
         <IsaretCiz key={m.id} m={m} g={g} onDown={p.onIsaretDown} />
       ))}
+      {p.tutamaklar
+        ? tahta.isaretler
+            .filter((m) => EGRI_TURLERI.includes(m.tur) && m.p.length >= 2)
+            .map((m) => {
+              const [tx, ty] = egriNoktalari(m.p[0], m.p[m.p.length - 1], m.e ?? VARSAYILAN_EGRI).tutamak;
+              const [x, y] = g.P(tx, ty);
+              const secili = p.seciliIsaret === m.id;
+              return (
+                <g
+                  key={`t-${m.id}`}
+                  data-tutamak={m.id}
+                  onPointerDown={p.onTutamakDown ? (e) => p.onTutamakDown?.(m.id, e) : undefined}
+                  style={{ cursor: "grab" }}
+                >
+                  <title>Sürükleyerek eğriyi ayarla</title>
+                  <circle cx={x} cy={y} r={26} fill="transparent" />
+                  <circle cx={x} cy={y} r={secili ? 13 : 10} fill="#FFFFFF" stroke={RENK.turuncu} strokeWidth={secili ? 5 : 4} />
+                </g>
+              );
+            })
+        : null}
       {p.taslak ? (
         <g opacity={0.8}>
           <IsaretCiz m={p.taslak} g={g} />

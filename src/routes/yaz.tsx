@@ -44,7 +44,7 @@ function Yaz() {
     setGonderiliyor(true);
     try {
       const r = await yaziGonder({ data: { title: baslik, topicId: konu, body: govde, boardId: cizim || null } });
-      await navigate({ to: "/yazilar/$slug", params: { slug: r.slug } });
+      await navigate({ to: "/paylas/$slug", params: { slug: r.slug }, search: { yeni: 1 } });
     } catch (err) {
       setHata(err instanceof Error ? err.message : "Yazı gönderilemedi.");
       setGonderiliyor(false);

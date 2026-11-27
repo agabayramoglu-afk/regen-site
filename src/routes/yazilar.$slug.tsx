@@ -34,7 +34,7 @@ const DURUM_ADI: Record<string, string> = {
 
 function YaziSayfasi() {
   const veri = Route.useLoaderData();
-  const { yazi, yorumlar, girisli, yonetici, uyeId } = veri;
+  const { yazi, yorumlar, girisli, yonetici, uyeId, benim } = veri;
   const router = useRouter();
   const [begeni, setBegeni] = useState({ begendim: veri.begendim, sayi: yazi.begeni });
   const [yorum, setYorum] = useState("");
@@ -107,6 +107,11 @@ function YaziSayfasi() {
               <span className="font-bold">{yazi.author}</span>
             )}
             <span className="text-soluk">{tarihYaz(yazi.published_at ?? yazi.created_at)} · {okumaSuresi(yazi.body)} dk okuma</span>
+            {benim || yonetici ? (
+              <Link to="/paylas/$slug" params={{ slug: yazi.slug }} search={{}} className="font-bold text-turuncu-acik hover:underline">
+                Instagram için hazırla
+              </Link>
+            ) : null}
             <button
               type="button"
               onClick={begenTikla}

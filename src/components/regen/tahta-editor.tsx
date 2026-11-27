@@ -7,6 +7,7 @@ import {
   bosTahta,
   DIZILIS_ADLARI,
   dizilisDegistir,
+  egriHesapla,
   geometri,
   yeniId,
   type Gorunum,
@@ -22,9 +23,9 @@ import { HAZIR_KLASORLER } from "@/lib/regen/profil";
 type Arac = "sec" | IsaretTur | "sil";
 
 const ARACLAR: { arac: Arac; ad: string; ipucu: string; sadeceTaktik?: boolean; sadeceSaha?: boolean }[] = [
-  { arac: "sec", ad: "Taşı", ipucu: "Oyuncuları, topu ve çizimleri sürükleyerek taşı. İsmini düzenlemek için oyuncuya dokun." },
-  { arac: "pas", ad: "Pas", ipucu: "Pasın başladığı yerden bittiği yere sürükle." },
-  { arac: "kosu", ad: "Topsuz koşu", ipucu: "Koşunun başlangıcından hedefine sürükle." },
+  { arac: "sec", ad: "Taşı", ipucu: "Oyuncuları, topu ve çizimleri sürükleyerek taşı. Okun ortasındaki beyaz noktayı çekerek eğrinin yönünü ve kıvrımını ayarla." },
+  { arac: "pas", ad: "Pas", ipucu: "Pasın başladığı yerden bittiği yere sürükle. Ortadaki beyaz noktayı çekerek eğriyi istediğin yöne kıvır; çizgiye yaklaştırırsan düzleşir." },
+  { arac: "kosu", ad: "Topsuz koşu", ipucu: "Koşunun başlangıcından hedefine sürükle. Ortadaki beyaz noktayla eğrinin yönünü ve kıvrımını ayarla." },
   { arac: "surme", ad: "Top sürme", ipucu: "Sürmenin başlangıcından hedefine sürükle." },
   { arac: "rakip", ad: "Rakip hareketi", ipucu: "Rakibin pres ya da kayma yönünü sürükleyerek çiz.", sadeceTaktik: true },
   { arac: "cember", ad: "Bizim oyuncu", ipucu: "Öne çıkarmak istediğin oyuncuya dokun." },
@@ -132,7 +133,8 @@ export function TahtaEditor({
   const [islemHatasi, setIslemHatasi] = useState<string | null>(null);
   const geo = geometri(tahta);
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const surukle = useRef<{ tur: "oyuncu" | "top" | "isaret"; id: string; son?: [number, number] } | null>(null);
+  const surukle = useRef<{ tur: "oyuncu" | "top" | "isaret" | "egri"; id: string; son?: [number, number] } | null>(null);
+  const [seciliIsaret, setSeciliIsaret] = useState<string | null>(null);
   const yuklendi = useRef(false);
 
   // Giriş yapmadan çalışan kaybolmasın: taslak tarayıcıda saklanır.
@@ -253,10 +255,27 @@ export function TahtaEditor({
     setGecmis((g) => [...g.slice(-40), tahta]);
   };
 
+  const tutamakDown = (id: string, e: RPointerEvent<SVGGElement>) => {
+    e.stopPropagation();
+    svgRef.current?.setPointerCapture(e.pointerId);
+    surukle.current = { tur: "egri", id };
+    setSeciliIsaret(id);
+    setGecmis((g) => [...g.slice(-40), tahta]);
+  };
+
   const hareket = (e: RPointerEvent<SVGSVGElement>) => {
     const s = surukle.current;
     if (s) {
       const [x, y] = noktaAl(e);
+      if (s.tur === "egri") {
+        setTahta((t) => ({
+          ...t,
+          isaretler: t.isaretler.map((m) =>
+            m.id === s.id && m.p.length >= 2 ? { ...m, e: egriHesapla(m.p[0], m.p[m.p.length - 1], [x, y]) } : m,
+          ),
+        }));
+        return;
+      }
       const cx = Math.min(geo.en + 2, Math.max(-2, x));
       const cy = Math.min(geo.boy + 2, Math.max(-2, y));
       if (s.tur === "isaret") {
@@ -482,6 +501,9 @@ export function TahtaEditor({
             onOyuncuDown={oyuncuDown}
             onTopDown={tahta.top ? topDown : undefined}
             onIsaretDown={isaretDown}
+            tutamaklar={arac === "sec" || arac === "pas" || arac === "kosu" || arac === "rakip"}
+            seciliIsaret={seciliIsaret}
+            onTutamakDown={tutamakDown}
             imlec={arac === "sec" ? "grab" : arac === "sil" ? "pointer" : "crosshair"}
           />
         </div>

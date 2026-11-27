@@ -26,6 +26,7 @@ import { Route as MeydanIndexRouteImport } from './routes/meydan.index'
 import { Route as YazilarSlugRouteImport } from './routes/yazilar.$slug'
 import { Route as UyeHandleRouteImport } from './routes/uye.$handle'
 import { Route as SunumHandleRouteImport } from './routes/sunum.$handle'
+import { Route as PaylasSlugRouteImport } from './routes/paylas.$slug'
 import { Route as MeydanIdRouteImport } from './routes/meydan.$id'
 import { Route as GorselIdRouteImport } from './routes/gorsel.$id'
 import { Route as CizimIdRouteImport } from './routes/cizim.$id'
@@ -116,6 +117,11 @@ const SunumHandleRoute = SunumHandleRouteImport.update({
   path: '/sunum/$handle',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PaylasSlugRoute = PaylasSlugRouteImport.update({
+  id: '/paylas/$slug',
+  path: '/paylas/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MeydanIdRoute = MeydanIdRouteImport.update({
   id: '/meydan/$id',
   path: '/meydan/$id',
@@ -154,6 +160,7 @@ export interface FileRoutesByFullPath {
   '/cizim/$id': typeof CizimIdRoute
   '/gorsel/$id': typeof GorselIdRoute
   '/meydan/$id': typeof MeydanIdRoute
+  '/paylas/$slug': typeof PaylasSlugRoute
   '/sunum/$handle': typeof SunumHandleRoute
   '/uye/$handle': typeof UyeHandleRoute
   '/yazilar/$slug': typeof YazilarSlugRoute
@@ -177,6 +184,7 @@ export interface FileRoutesByTo {
   '/cizim/$id': typeof CizimIdRoute
   '/gorsel/$id': typeof GorselIdRoute
   '/meydan/$id': typeof MeydanIdRoute
+  '/paylas/$slug': typeof PaylasSlugRoute
   '/sunum/$handle': typeof SunumHandleRoute
   '/uye/$handle': typeof UyeHandleRoute
   '/yazilar/$slug': typeof YazilarSlugRoute
@@ -201,6 +209,7 @@ export interface FileRoutesById {
   '/cizim/$id': typeof CizimIdRoute
   '/gorsel/$id': typeof GorselIdRoute
   '/meydan/$id': typeof MeydanIdRoute
+  '/paylas/$slug': typeof PaylasSlugRoute
   '/sunum/$handle': typeof SunumHandleRoute
   '/uye/$handle': typeof UyeHandleRoute
   '/yazilar/$slug': typeof YazilarSlugRoute
@@ -226,6 +235,7 @@ export interface FileRouteTypes {
     | '/cizim/$id'
     | '/gorsel/$id'
     | '/meydan/$id'
+    | '/paylas/$slug'
     | '/sunum/$handle'
     | '/uye/$handle'
     | '/yazilar/$slug'
@@ -249,6 +259,7 @@ export interface FileRouteTypes {
     | '/cizim/$id'
     | '/gorsel/$id'
     | '/meydan/$id'
+    | '/paylas/$slug'
     | '/sunum/$handle'
     | '/uye/$handle'
     | '/yazilar/$slug'
@@ -272,6 +283,7 @@ export interface FileRouteTypes {
     | '/cizim/$id'
     | '/gorsel/$id'
     | '/meydan/$id'
+    | '/paylas/$slug'
     | '/sunum/$handle'
     | '/uye/$handle'
     | '/yazilar/$slug'
@@ -296,6 +308,7 @@ export interface RootRouteChildren {
   CizimIdRoute: typeof CizimIdRoute
   GorselIdRoute: typeof GorselIdRoute
   MeydanIdRoute: typeof MeydanIdRoute
+  PaylasSlugRoute: typeof PaylasSlugRoute
   SunumHandleRoute: typeof SunumHandleRoute
   UyeHandleRoute: typeof UyeHandleRoute
   YazilarSlugRoute: typeof YazilarSlugRoute
@@ -424,6 +437,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SunumHandleRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/paylas/$slug': {
+      id: '/paylas/$slug'
+      path: '/paylas/$slug'
+      fullPath: '/paylas/$slug'
+      preLoaderRoute: typeof PaylasSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/meydan/$id': {
       id: '/meydan/$id'
       path: '/meydan/$id'
@@ -472,6 +492,7 @@ const rootRouteChildren: RootRouteChildren = {
   CizimIdRoute: CizimIdRoute,
   GorselIdRoute: GorselIdRoute,
   MeydanIdRoute: MeydanIdRoute,
+  PaylasSlugRoute: PaylasSlugRoute,
   SunumHandleRoute: SunumHandleRoute,
   UyeHandleRoute: UyeHandleRoute,
   YazilarSlugRoute: YazilarSlugRoute,

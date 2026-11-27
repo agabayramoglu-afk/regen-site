@@ -32,7 +32,35 @@ export type Isaret = {
   tur: IsaretTur;
   p: [number, number][];
   metin?: string;
+  /** Okun eğriliği: kirişe dik sapma / uzunluk. Eksi değer ters yöne kıvırır, 0 düz. */
+  e?: number;
 };
+
+export const EGRI_TURLERI: IsaretTur[] = ["pas", "kosu", "rakip"];
+export const VARSAYILAN_EGRI = 0.12;
+
+/** Eğri okun kontrol noktası ve eğrinin tam ortasındaki tutamak noktası (aynı koordinat sisteminde). */
+export function egriNoktalari(a: [number, number], b: [number, number], e: number) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+  return {
+    kontrol: [mx + nx * len * e, my + ny * len * e] as [number, number],
+    tutamak: [mx + (nx * len * e) / 2, my + (ny * len * e) / 2] as [number, number],
+  };
+}
+
+/** Tutamak verilen noktaya çekildiğinde oluşacak eğrilik (eğri o noktadan geçer). */
+export function egriHesapla(a: [number, number], b: [number, number], nokta: [number, number]) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  const sapma = (nokta[0] - (a[0] + b[0]) / 2) * nx + (nokta[1] - (a[1] + b[1]) / 2) * ny;
+  const e = (2 * sapma) / len;
+  if (Math.abs(e) < 0.03) return 0;
+  return Math.round(Math.max(-1.2, Math.min(1.2, e)) * 1000) / 1000;
+}
 
 export type TahtaTur = "dizilis" | "taktik";
 
@@ -280,6 +308,9 @@ export function tahtaTemizle(girdi: unknown): Tahta | null {
         if (noktalar.length === 0) return null;
         const isaret: Isaret = { id: metin(r.id, 20) || `m${i}`, tur: r.tur as IsaretTur, p: noktalar };
         if (r.tur === "etiket") isaret.metin = metin(r.metin, 28) || "Not";
+        if (EGRI_TURLERI.includes(r.tur as IsaretTur) && typeof r.e === "number" && Number.isFinite(r.e)) {
+          isaret.e = Math.round(Math.max(-1.2, Math.min(1.2, r.e)) * 1000) / 1000;
+        }
         return isaret;
       })
       .filter((m): m is Isaret => m !== null),

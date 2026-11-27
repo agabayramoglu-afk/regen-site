@@ -31,6 +31,7 @@ export async function svgResmi(svg: SVGSVGElement, genislik: number) {
   kopya.setAttribute("width", String(genislik));
   kopya.setAttribute("height", String(yukseklik));
   kopya.removeAttribute("style");
+  for (const el of Array.from(kopya.querySelectorAll("[data-tutamak]"))) el.remove();
   // SVG görsel olarak açıldığında dış adresleri yüklemez: arka planı gömülü veriye çevir.
   for (const el of Array.from(kopya.querySelectorAll("image"))) {
     const href = el.getAttribute("href");
@@ -74,7 +75,7 @@ export async function yatayIndir(svg: SVGSVGElement, ad: string) {
   indir(canvas, ad);
 }
 
-function satirlaraBol(ctx: CanvasRenderingContext2D, metin: string, maks: number) {
+export function satirlaraBol(ctx: CanvasRenderingContext2D, metin: string, maks: number) {
   const kelimeler = metin.split(/\s+/).filter(Boolean);
   const satirlar: string[] = [];
   let satir = "";

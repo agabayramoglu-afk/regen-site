@@ -73,6 +73,11 @@ function Profil() {
                   </span>
                   <span className="text-sm text-soluk">{tarihYaz(y.created_at)}</span>
                 </Link>
+                <div className="-mt-3 px-5 pb-4">
+                  <Link to="/paylas/$slug" params={{ slug: y.slug }} search={{}} className="text-sm font-bold text-turuncu-acik hover:underline">
+                    Instagram için hazırla (post / reels)
+                  </Link>
+                </div>
               </li>
             ))}
           </ul>
