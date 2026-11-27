@@ -280,7 +280,7 @@ export const tahtaKaydet = createServerFn({ method: "POST" })
     const tahta = tahtaTemizle(data.data);
     if (!tahta) throw new Error("Çizim okunamadı.");
     const json = JSON.stringify(tahta);
-    if (json.length > 60000) throw new Error("Çizim çok büyük.");
+    if (json.length > 250000) throw new Error("Çizim çok büyük; bölge boyamayı biraz azalt.");
     const d = db();
     if (data.id) {
       const var_ = await d.prepare("SELECT user_id FROM boards WHERE id = ?").bind(data.id).first<{ user_id: string }>();
@@ -386,11 +386,13 @@ export type ProfilBilgisi = {
   instagram: string;
   x_hesabi: string;
   youtube: string;
+  kapak_gorsel: string;
+  goruntulenme: number;
   created_at: string;
 };
 
 const PROFIL_ALANLARI =
-  "id, name, handle, role, bio, favori_takim, favori_dizilis, favori_oyuncu, renk, forma_no, kapak, konum, instagram, x_hesabi, youtube, created_at";
+  "id, name, handle, role, bio, favori_takim, favori_dizilis, favori_oyuncu, renk, forma_no, kapak, konum, instagram, x_hesabi, youtube, kapak_gorsel, goruntulenme, created_at";
 
 export const profilGetir = createServerFn({ method: "GET" })
   .validator(z.object({ handle: z.string().max(40) }))
@@ -402,6 +404,10 @@ export const profilGetir = createServerFn({ method: "GET" })
       .first<ProfilBilgisi>();
     if (!p) return null;
     const benim = uye?.id === p.id;
+    if (!benim) {
+      await db().prepare("UPDATE users SET goruntulenme = goruntulenme + 1 WHERE id = ?").bind(p.id).run();
+      p.goruntulenme = 0;
+    }
     const yazilar = await db()
       .prepare(`${KART_SQL} WHERE p.user_id = ? AND p.status = 'yayinda' ORDER BY p.published_at DESC LIMIT 60`)
       .bind(p.id)
@@ -447,7 +453,8 @@ export const profilKaydet = createServerFn({ method: "POST" })
       favori_oyuncu: z.string().trim().max(40),
       renk: z.string().refine((v) => FORMA_RENKLERI.some((r) => r.id === v)),
       forma_no: z.string().trim().regex(/^\d{0,2}$/, "Forma numarası en fazla 2 haneli olmalı."),
-      kapak: z.string().refine((v) => KAPAKLAR.some((k) => k.id === v)),
+      kapak: z.string().refine((v) => v === "gorsel" || KAPAKLAR.some((k) => k.id === v)),
+      kapak_gorsel: z.string().regex(/^([a-f0-9]{8,40})?$/),
       konum: z.string().trim().max(40),
       instagram: sosyal,
       x_hesabi: sosyal,
@@ -459,14 +466,19 @@ export const profilKaydet = createServerFn({ method: "POST" })
     const d = db();
     const sahip = await d.prepare("SELECT id FROM users WHERE handle = ?").bind(data.handle).first<{ id: string }>();
     if (sahip && sahip.id !== uye.id) throw new Error("Bu kullanıcı adı alınmış, başka bir tane dene.");
+    if (data.kapak_gorsel) {
+      const g = await d.prepare("SELECT user_id FROM gorseller WHERE id = ?").bind(data.kapak_gorsel).first<{ user_id: string }>();
+      if (!g || g.user_id !== uye.id) throw new Error("Kapak görseli bulunamadı; yeniden yükle.");
+    }
+    const kapak = data.kapak === "gorsel" && !data.kapak_gorsel ? "kor" : data.kapak;
     await d
       .prepare(
         `UPDATE users SET name = ?, handle = ?, bio = ?, favori_takim = ?, favori_dizilis = ?, favori_oyuncu = ?,
-         renk = ?, forma_no = ?, kapak = ?, konum = ?, instagram = ?, x_hesabi = ?, youtube = ? WHERE id = ?`,
+         renk = ?, forma_no = ?, kapak = ?, konum = ?, instagram = ?, x_hesabi = ?, youtube = ?, kapak_gorsel = ? WHERE id = ?`,
       )
       .bind(
         data.name, data.handle, data.bio, data.favori_takim, data.favori_dizilis, data.favori_oyuncu,
-        data.renk, data.forma_no, data.kapak, data.konum, data.instagram, data.x_hesabi, data.youtube, uye.id,
+        data.renk, data.forma_no, kapak, data.konum, data.instagram, data.x_hesabi, data.youtube, data.kapak_gorsel, uye.id,
       )
       .run();
     return { handle: data.handle };
@@ -489,6 +501,208 @@ export const tahtaSil = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/* ---------- Sunum ---------- */
+
+export const sunumVerisi = createServerFn({ method: "GET" })
+  .validator(z.object({ handle: z.string().max(40), klasor: z.string().max(40).optional() }))
+  .handler(async ({ data }) => {
+    const uye = await aktifUye();
+    const p = await db()
+      .prepare("SELECT id, name, handle, renk, forma_no FROM users WHERE handle = ?")
+      .bind(data.handle.toLowerCase())
+      .first<{ id: string; name: string; handle: string; renk: string; forma_no: string }>();
+    if (!p) return null;
+    const benim = uye?.id === p.id;
+    const kosul = [`user_id = ?`, benim ? "" : "is_public = 1", data.klasor !== undefined ? "klasor = ?" : ""].filter(Boolean).join(" AND ");
+    const baglar: unknown[] = [p.id];
+    if (data.klasor !== undefined) baglar.push(data.klasor);
+    const r = await db()
+      .prepare(`SELECT id, title, kind, data, notlar, klasor FROM boards WHERE ${kosul} ORDER BY sabit DESC, updated_at DESC LIMIT 60`)
+      .bind(...baglar)
+      .all<{ id: string; title: string; kind: string; data: string; notlar: string; klasor: string }>();
+    const slaytlar = r.results.flatMap((b) => {
+      try {
+        const tahta = tahtaTemizle(JSON.parse(b.data));
+        return tahta ? [{ id: b.id, title: b.title, notlar: b.notlar, klasor: b.klasor, tahta }] : [];
+      } catch {
+        return [];
+      }
+    });
+    return { profil: p, klasor: data.klasor ?? null, slaytlar };
+  });
+
+/* ---------- Haftalık meydan okuması ---------- */
+
+export type MeydanOzet = {
+  id: string;
+  baslik: string;
+  aciklama: string;
+  durum: "acik" | "kapali";
+  bitis: string;
+  created_at: string;
+  cevap_sayisi: number;
+};
+
+export type MeydanCevap = {
+  id: string;
+  user_id: string;
+  board_id: string;
+  aciklama: string;
+  created_at: string;
+  author: string;
+  author_handle: string | null;
+  renk: string;
+  forma_no: string;
+  board_title: string;
+  tahta: Tahta | null;
+  oy: number;
+};
+
+const MEYDAN_SQL = `SELECT m.id, m.baslik, m.aciklama, m.durum, m.bitis, m.created_at,
+  (SELECT COUNT(*) FROM meydan_cevaplari c WHERE c.meydan_id = m.id) AS cevap_sayisi FROM meydanlar m`;
+
+export const meydanlariListele = createServerFn({ method: "GET" }).handler(async () => {
+  const r = await db().prepare(`${MEYDAN_SQL} ORDER BY m.created_at DESC LIMIT 60`).all<MeydanOzet>();
+  return r.results;
+});
+
+export const meydanGetir = createServerFn({ method: "GET" })
+  .validator(z.object({ id: z.string().max(40) }))
+  .handler(async ({ data }) => {
+    const uye = await aktifUye();
+    const d = db();
+    const m = await d.prepare(`${MEYDAN_SQL} WHERE m.id = ?`).bind(data.id).first<MeydanOzet>();
+    if (!m) return null;
+    const ham = await d.prepare("SELECT tahta FROM meydanlar WHERE id = ?").bind(data.id).first<{ tahta: string }>();
+    let tahta: Tahta | null = null;
+    try {
+      tahta = tahtaTemizle(JSON.parse(ham?.tahta ?? "null"));
+    } catch {
+      tahta = null;
+    }
+    const r = await d
+      .prepare(
+        `SELECT c.id, c.user_id, c.board_id, c.aciklama, c.created_at, u.name AS author, u.handle AS author_handle,
+                u.renk, u.forma_no, b.title AS board_title, b.data AS board_data,
+                (SELECT COUNT(*) FROM meydan_oylari o WHERE o.cevap_id = c.id) AS oy
+         FROM meydan_cevaplari c JOIN users u ON u.id = c.user_id JOIN boards b ON b.id = c.board_id
+         WHERE c.meydan_id = ? ORDER BY oy DESC, c.created_at ASC`,
+      )
+      .bind(data.id)
+      .all<Omit<MeydanCevap, "tahta"> & { board_data: string }>();
+    const cevaplar: MeydanCevap[] = r.results.map(({ board_data, ...c }) => {
+      let t: Tahta | null = null;
+      try {
+        t = tahtaTemizle(JSON.parse(board_data));
+      } catch {
+        t = null;
+      }
+      return { ...c, tahta: t };
+    });
+    const oyum = uye
+      ? await d.prepare("SELECT cevap_id FROM meydan_oylari WHERE meydan_id = ? AND user_id = ?").bind(data.id, uye.id).first<{ cevap_id: string }>()
+      : null;
+    const benimkiler = uye
+      ? (
+          await d
+            .prepare("SELECT id, title FROM boards WHERE user_id = ? AND kind = 'taktik' ORDER BY updated_at DESC LIMIT 50")
+            .bind(uye.id)
+            .all<{ id: string; title: string }>()
+        ).results
+      : [];
+    const acik = m.durum === "acik" && m.bitis >= new Date().toISOString().slice(0, 10);
+    return {
+      meydan: { ...m, acik },
+      tahta,
+      cevaplar,
+      oyum: oyum?.cevap_id ?? null,
+      benimCevabim: uye ? (cevaplar.find((c) => c.user_id === uye.id) ?? null) : null,
+      benimkiler,
+      girisli: !!uye,
+      yonetici: uye?.role === "admin",
+    };
+  });
+
+export const meydanOlustur = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      baslik: z.string().trim().min(4, "Başlık en az 4 karakter olmalı.").max(90),
+      aciklama: z.string().trim().max(600),
+      boardId: z.string().max(40),
+      gun: z.number().int().min(1).max(30),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const uye = await yoneticiGerekli();
+    const b = await db().prepare("SELECT data, user_id FROM boards WHERE id = ?").bind(data.boardId).first<{ data: string; user_id: string }>();
+    if (!b || b.user_id !== uye.id) throw new Error("Pozisyon için kendi kayıtlı çizimlerinden birini seç.");
+    const tahta = tahtaTemizle(JSON.parse(b.data));
+    if (!tahta) throw new Error("Çizim okunamadı.");
+    const bitis = new Date(Date.now() + data.gun * 86400000).toISOString().slice(0, 10);
+    const id = rastgeleHex(8);
+    await db()
+      .prepare("INSERT INTO meydanlar (id, baslik, aciklama, tahta, durum, bitis) VALUES (?, ?, ?, ?, 'acik', ?)")
+      .bind(id, data.baslik, data.aciklama, JSON.stringify(tahta), bitis)
+      .run();
+    return { id };
+  });
+
+export const meydanKapat = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.string().max(40), acik: z.boolean() }))
+  .handler(async ({ data }) => {
+    await yoneticiGerekli();
+    await db().prepare("UPDATE meydanlar SET durum = ? WHERE id = ?").bind(data.acik ? "acik" : "kapali", data.id).run();
+    return { ok: true };
+  });
+
+async function meydanAcikMi(id: string) {
+  const m = await db().prepare("SELECT durum, bitis FROM meydanlar WHERE id = ?").bind(id).first<{ durum: string; bitis: string }>();
+  if (!m) throw new Error("Meydan okuması bulunamadı.");
+  if (m.durum !== "acik" || m.bitis < new Date().toISOString().slice(0, 10)) throw new Error("Bu meydan okuması kapandı.");
+}
+
+export const meydanCevapla = createServerFn({ method: "POST" })
+  .validator(z.object({ meydanId: z.string().max(40), boardId: z.string().max(40), aciklama: z.string().trim().max(600) }))
+  .handler(async ({ data }) => {
+    const uye = await uyeGerekli();
+    await meydanAcikMi(data.meydanId);
+    const d = db();
+    const b = await d.prepare("SELECT user_id FROM boards WHERE id = ?").bind(data.boardId).first<{ user_id: string }>();
+    if (!b || b.user_id !== uye.id) throw new Error("Kendi çizimlerinden birini seçmelisin.");
+    // Cevap herkese görüneceği için çizim herkese açık yapılır.
+    await d.prepare("UPDATE boards SET is_public = 1 WHERE id = ?").bind(data.boardId).run();
+    await d
+      .prepare(
+        `INSERT INTO meydan_cevaplari (id, meydan_id, user_id, board_id, aciklama) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(meydan_id, user_id) DO UPDATE SET board_id = excluded.board_id, aciklama = excluded.aciklama, created_at = datetime('now')`,
+      )
+      .bind(rastgeleHex(8), data.meydanId, uye.id, data.boardId, data.aciklama)
+      .run();
+    return { ok: true };
+  });
+
+export const meydanOyla = createServerFn({ method: "POST" })
+  .validator(z.object({ meydanId: z.string().max(40), cevapId: z.string().max(40) }))
+  .handler(async ({ data }) => {
+    const uye = await uyeGerekli();
+    await meydanAcikMi(data.meydanId);
+    const d = db();
+    const c = await d
+      .prepare("SELECT user_id FROM meydan_cevaplari WHERE id = ? AND meydan_id = ?")
+      .bind(data.cevapId, data.meydanId)
+      .first<{ user_id: string }>();
+    if (!c) throw new Error("Cevap bulunamadı.");
+    if (c.user_id === uye.id) throw new Error("Kendi cevabına oy veremezsin.");
+    await d
+      .prepare(
+        `INSERT INTO meydan_oylari (meydan_id, user_id, cevap_id) VALUES (?, ?, ?)
+         ON CONFLICT(meydan_id, user_id) DO UPDATE SET cevap_id = excluded.cevap_id, created_at = datetime('now')`,
+      )
+      .bind(data.meydanId, uye.id, data.cevapId)
+      .run();
+    return { ok: true };
+  });
+
 /* ---------- Yönetim ---------- */
 
 export const yonetimVerisi = createServerFn({ method: "GET" }).handler(async () => {
@@ -497,7 +711,19 @@ export const yonetimVerisi = createServerFn({ method: "GET" }).handler(async () 
   const bekleyen = await db().prepare(`${KART_SQL} WHERE p.status = 'beklemede' ORDER BY p.created_at ASC LIMIT 100`).all<YaziKart>();
   const yayinda = await db().prepare(`${KART_SQL} WHERE p.status = 'yayinda' ORDER BY p.published_at DESC LIMIT 40`).all<YaziKart>();
   const uyeSayisi = await db().prepare("SELECT COUNT(*) AS n FROM users").first<{ n: number }>();
-  return { bekleyen: bekleyen.results, yayinda: yayinda.results, konular: await konular(false), uyeSayisi: uyeSayisi?.n ?? 0 };
+  const meydanlar = await db().prepare(`${MEYDAN_SQL} ORDER BY m.created_at DESC LIMIT 20`).all<MeydanOzet>();
+  const cizimlerim = await db()
+    .prepare("SELECT id, title FROM boards WHERE user_id = ? AND kind = 'taktik' ORDER BY updated_at DESC LIMIT 50")
+    .bind(uye.id)
+    .all<{ id: string; title: string }>();
+  return {
+    bekleyen: bekleyen.results,
+    yayinda: yayinda.results,
+    konular: await konular(false),
+    uyeSayisi: uyeSayisi?.n ?? 0,
+    meydanlar: meydanlar.results,
+    cizimlerim: cizimlerim.results,
+  };
 });
 
 export const yaziDurumu = createServerFn({ method: "POST" })

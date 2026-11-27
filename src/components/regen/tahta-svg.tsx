@@ -1,7 +1,7 @@
 // Karakalem saha ve Regen vurgu dili. Hem düzenleyici hem salt-okunur görünüm kullanır.
 import type { PointerEvent as RPointerEvent, Ref } from "react";
 
-import type { Isaret, Oyuncu, Tahta } from "@/lib/regen/board";
+import { geometri, type Geometri, type Isaret, type Oyuncu, type Tahta } from "@/lib/regen/board";
 
 export const RENK = {
   turuncu: "#F94B02",
@@ -15,8 +15,6 @@ export const RENK = {
   kaleci: "#1F9E8F",
   rakipKaleci: "#63B3ED",
 };
-
-const K = 10; // metre -> svg birimi
 
 type Props = {
   tahta: Tahta;
@@ -32,7 +30,11 @@ type Props = {
   onTopDown?: (e: RPointerEvent<SVGGElement>) => void;
   onIsaretDown?: (id: string, e: RPointerEvent<SVGGElement>) => void;
   imlec?: string;
+  /** Arka plan görselinin adresini değiştirmek için (ör. dışa aktarmada gömülü veri). */
+  gorselAdresi?: string;
 };
+
+type IsaretDown = (id: string, e: RPointerEvent<SVGGElement>) => void;
 
 function okBasi(ux: number, uy: number, bx: number, by: number, renk: string, gen: number) {
   const ang = Math.atan2(by - uy, bx - ux);
@@ -43,16 +45,18 @@ function okBasi(ux: number, uy: number, bx: number, by: number, renk: string, ge
   return <path d={d} fill="none" stroke={renk} strokeWidth={gen} strokeLinecap="round" strokeLinejoin="round" />;
 }
 
-function IsaretCiz({ m, onDown }: { m: Isaret; onDown?: (id: string, e: RPointerEvent<SVGGElement>) => void }) {
-  const [a, b] = [m.p[0], m.p[1] ?? m.p[0]];
-  const ax = a[0] * K, ay = a[1] * K, bx = b[0] * K, by = b[1] * K;
+function IsaretCiz({ m, g, onDown }: { m: Isaret; g: Geometri; onDown?: IsaretDown }) {
+  const a = m.p[0];
+  const b = m.p[m.p.length - 1] ?? a;
+  const [ax, ay] = g.P(a[0], a[1]);
+  const [bx, by] = g.P(b[0], b[1]);
   const ortak = {
     onPointerDown: onDown ? (e: RPointerEvent<SVGGElement>) => onDown(m.id, e) : undefined,
     style: onDown ? { cursor: "pointer" } : undefined,
   };
 
   if (m.tur === "pas" || m.tur === "kosu" || m.tur === "rakip") {
-    const renk = m.tur === "rakip" ? RENK.murekkep : RENK.turuncu;
+    const renk = m.tur === "rakip" ? (g.gorselli ? RENK.tebesir : RENK.murekkep) : RENK.turuncu;
     const dx = bx - ax, dy = by - ay;
     const len = Math.hypot(dx, dy) || 1;
     const cx = (ax + bx) / 2 - (dy / len) * len * 0.12;
@@ -74,7 +78,7 @@ function IsaretCiz({ m, onDown }: { m: Isaret; onDown?: (id: string, e: RPointer
     let d = `M ${ax} ${ay}`;
     for (let i = 1; i <= adim; i++) {
       const t = i / adim;
-      const s = i === adim ? 0 : Math.sin(t * len / 30 * Math.PI * 2) * 7 * Math.min(1, (1 - t) * 6);
+      const s = i === adim ? 0 : Math.sin(((t * len) / 30) * Math.PI * 2) * 7 * Math.min(1, (1 - t) * 6);
       d += ` L ${ax + dx * t + nx * s} ${ay + dy * t + ny * s}`;
     }
     return (
@@ -86,7 +90,7 @@ function IsaretCiz({ m, onDown }: { m: Isaret; onDown?: (id: string, e: RPointer
     );
   }
   if (m.tur === "cember" || m.tur === "rakip_cember") {
-    const renk = m.tur === "cember" ? RENK.turuncu : RENK.murekkep;
+    const renk = m.tur === "cember" ? RENK.turuncu : g.gorselli ? RENK.tebesir : RENK.murekkep;
     return (
       <g {...ortak}>
         <ellipse cx={ax} cy={ay} rx={34} ry={36} fill="transparent" stroke={renk} strokeWidth={5} strokeDasharray="14 10" />
@@ -110,6 +114,40 @@ function IsaretCiz({ m, onDown }: { m: Isaret; onDown?: (id: string, e: RPointer
       </g>
     );
   }
+  if (m.tur === "olcu") {
+    const metre = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const mx = (ax + bx) / 2, my = (ay + by) / 2;
+    const yazi = g.metrik ? `${metre.toFixed(1).replace(".", ",")} m` : "";
+    const ang = Math.atan2(by - ay, bx - ax);
+    const nx = Math.cos(ang + Math.PI / 2) * 12, ny = Math.sin(ang + Math.PI / 2) * 12;
+    return (
+      <g {...ortak}>
+        <line x1={ax} y1={ay} x2={bx} y2={by} stroke="transparent" strokeWidth={24} />
+        <line x1={ax} y1={ay} x2={bx} y2={by} stroke="#FFFFFF" strokeWidth={3} strokeDasharray="10 8" />
+        <line x1={ax - nx} y1={ay - ny} x2={ax + nx} y2={ay + ny} stroke="#FFFFFF" strokeWidth={3} />
+        <line x1={bx - nx} y1={by - ny} x2={bx + nx} y2={by + ny} stroke="#FFFFFF" strokeWidth={3} />
+        {yazi ? (
+          <g>
+            <rect x={mx - 44} y={my - 18} width={88} height={34} rx={17} fill={RENK.murekkep} stroke="#FFFFFF" strokeWidth={2} />
+            <text x={mx} y={my + 1} textAnchor="middle" dominantBaseline="middle" fontFamily="Montserrat, sans-serif" fontWeight={800} fontSize={18} fill="#FFFFFF">{yazi}</text>
+          </g>
+        ) : null}
+      </g>
+    );
+  }
+  if (m.tur === "boya") {
+    const d = m.p
+      .map((q, i) => {
+        const [x, y] = g.P(q[0], q[1]);
+        return `${i === 0 ? "M" : "L"} ${x} ${y}`;
+      })
+      .join(" ");
+    return (
+      <g {...ortak}>
+        <path d={d} fill="none" stroke={RENK.turuncu} strokeOpacity={0.34} strokeWidth={70} strokeLinecap="round" strokeLinejoin="round" filter="url(#regen-bulanik)" />
+      </g>
+    );
+  }
   // alan
   const x = Math.min(ax, bx), y = Math.min(ay, by);
   return (
@@ -119,11 +157,11 @@ function IsaretCiz({ m, onDown }: { m: Isaret; onDown?: (id: string, e: RPointer
   );
 }
 
-function OyuncuPul({ o, secili, onDown }: { o: Oyuncu; secili: boolean; onDown?: (id: string, e: RPointerEvent<SVGGElement>) => void }) {
+function OyuncuPul({ o, g, secili, onDown }: { o: Oyuncu; g: Geometri; secili: boolean; onDown?: (id: string, e: RPointerEvent<SVGGElement>) => void }) {
   const dolgu =
     o.takim === "biz" ? RENK.turuncu : o.takim === "rakip" ? RENK.murekkep : o.takim === "kaleci" ? RENK.kaleci : RENK.rakipKaleci;
   const yazi = o.takim === "rakip" ? RENK.tebesir : RENK.murekkep;
-  const x = o.x * K, y = o.y * K;
+  const [x, y] = g.P(o.x, o.y);
   return (
     <g
       onPointerDown={onDown ? (e) => onDown(o.id, e) : undefined}
@@ -175,12 +213,29 @@ export function SahaCizgileri() {
   );
 }
 
+/** Saha zemini: yatay çizilir, dikey görünümde döndürülür (yazı içermediği için güvenli). */
+function SahaZemini({ g }: { g: Geometri }) {
+  const ic = (
+    <>
+      <rect x={-40} y={-40} width={1130} height={760} fill={RENK.cim} />
+      {Array.from({ length: 10 }, (_, i) => (
+        <rect key={i} x={i * 105} y={0} width={105} height={680} fill={i % 2 ? RENK.cimKoyu : "transparent"} opacity={0.28} />
+      ))}
+      <rect x={-40} y={-40} width={1130} height={760} fill="url(#regen-tarama)" />
+      <SahaCizgileri />
+    </>
+  );
+  return g.dikey ? <g transform="translate(0,1050) rotate(-90)">{ic}</g> : <g>{ic}</g>;
+}
+
 export function TahtaSvg(p: Props) {
   const { tahta } = p;
+  const g = geometri(tahta);
+  const ak = tahta.arkaplan;
   return (
     <svg
       ref={p.svgRef}
-      viewBox="-40 -40 1130 760"
+      viewBox={g.viewBox}
       className={p.className}
       role="img"
       aria-label={p.baslik ?? (tahta.tur === "dizilis" ? `Diziliş ${tahta.dizilis}` : "Taktik çizim")}
@@ -195,35 +250,78 @@ export function TahtaSvg(p: Props) {
           <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves={2} seed={7} />
           <feDisplacementMap in="SourceGraphic" scale={4} />
         </filter>
+        <filter id="regen-bulanik" filterUnits="userSpaceOnUse" x="-500" y="-500" width="3000" height="3000">
+          <feGaussianBlur stdDeviation="14" />
+        </filter>
         <pattern id="regen-tarama" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
           <line x1="0" y1="0" x2="0" y2="9" stroke={RENK.cimKoyu} strokeWidth={2.2} opacity={0.35} />
         </pattern>
       </defs>
-      <rect x={-40} y={-40} width={1130} height={760} fill={RENK.cim} />
-      {Array.from({ length: 10 }, (_, i) => (
-        <rect key={i} x={i * 105} y={0} width={105} height={680} fill={i % 2 ? RENK.cimKoyu : "transparent"} opacity={0.28} />
+      {ak ? (
+        <image href={p.gorselAdresi ?? `/gorsel/${ak.id}`} x={0} y={0} width={g.en * 10} height={g.boy * 10} preserveAspectRatio="none" />
+      ) : (
+        <SahaZemini g={g} />
+      )}
+      {tahta.isaretler.filter((m) => m.tur === "boya").map((m) => (
+        <IsaretCiz key={m.id} m={m} g={g} onDown={p.onIsaretDown} />
       ))}
-      <rect x={-40} y={-40} width={1130} height={760} fill="url(#regen-tarama)" />
-      <SahaCizgileri />
       {tahta.isaretler.filter((m) => m.tur === "alan").map((m) => (
-        <IsaretCiz key={m.id} m={m} onDown={p.onIsaretDown} />
+        <IsaretCiz key={m.id} m={m} g={g} onDown={p.onIsaretDown} />
       ))}
-      {tahta.isaretler.filter((m) => m.tur !== "alan" && m.tur !== "etiket" && m.tur !== "soru").map((m) => (
-        <IsaretCiz key={m.id} m={m} onDown={p.onIsaretDown} />
-      ))}
+      {tahta.isaretler
+        .filter((m) => m.tur !== "alan" && m.tur !== "boya" && m.tur !== "etiket" && m.tur !== "soru" && m.tur !== "olcu")
+        .map((m) => (
+          <IsaretCiz key={m.id} m={m} g={g} onDown={p.onIsaretDown} />
+        ))}
       {tahta.oyuncular.map((o) => (
-        <OyuncuPul key={o.id} o={o} secili={p.secili === o.id} onDown={p.onOyuncuDown} />
+        <OyuncuPul key={o.id} o={o} g={g} secili={p.secili === o.id} onDown={p.onOyuncuDown} />
       ))}
       {tahta.top ? (
         <g onPointerDown={p.onTopDown} style={p.onTopDown ? { cursor: "grab" } : undefined}>
-          <circle cx={tahta.top.x * K} cy={tahta.top.y * K} r={9} fill="#FFFFFF" stroke={RENK.murekkep} strokeWidth={2.5} />
-          <circle cx={tahta.top.x * K} cy={tahta.top.y * K} r={3.5} fill={RENK.murekkep} />
+          <circle cx={g.P(tahta.top.x, tahta.top.y)[0]} cy={g.P(tahta.top.x, tahta.top.y)[1]} r={9} fill="#FFFFFF" stroke={RENK.murekkep} strokeWidth={2.5} />
+          <circle cx={g.P(tahta.top.x, tahta.top.y)[0]} cy={g.P(tahta.top.x, tahta.top.y)[1]} r={3.5} fill={RENK.murekkep} />
         </g>
       ) : null}
-      {tahta.isaretler.filter((m) => m.tur === "etiket" || m.tur === "soru").map((m) => (
-        <IsaretCiz key={m.id} m={m} onDown={p.onIsaretDown} />
+      {tahta.isaretler.filter((m) => m.tur === "etiket" || m.tur === "soru" || m.tur === "olcu").map((m) => (
+        <IsaretCiz key={m.id} m={m} g={g} onDown={p.onIsaretDown} />
       ))}
-      {p.taslak ? <g opacity={0.8}><IsaretCiz m={p.taslak} /></g> : null}
+      {p.taslak ? (
+        <g opacity={0.8}>
+          <IsaretCiz m={p.taslak} g={g} />
+        </g>
+      ) : null}
     </svg>
   );
+}
+
+/** Takım kompaktlığı: saha oyuncularının (kaleci hariç) boy, en ve kapladığı alan. */
+export function kompaktlik(oyuncular: Oyuncu[], takim: "biz" | "rakip") {
+  const n = oyuncular.filter((o) => o.takim === takim);
+  if (n.length < 3) return null;
+  const xs = n.map((o) => o.x), ys = n.map((o) => o.y);
+  const noktalar = n.map((o) => [o.x, o.y] as [number, number]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const capraz = (o: [number, number], a: [number, number], b: [number, number]) =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const alt: [number, number][] = [];
+  for (const q of noktalar) {
+    while (alt.length >= 2 && capraz(alt[alt.length - 2], alt[alt.length - 1], q) <= 0) alt.pop();
+    alt.push(q);
+  }
+  const ust: [number, number][] = [];
+  for (const q of [...noktalar].reverse()) {
+    while (ust.length >= 2 && capraz(ust[ust.length - 2], ust[ust.length - 1], q) <= 0) ust.pop();
+    ust.push(q);
+  }
+  const zarf = [...alt.slice(0, -1), ...ust.slice(0, -1)];
+  let alan = 0;
+  for (let i = 0; i < zarf.length; i++) {
+    const [x1, y1] = zarf[i];
+    const [x2, y2] = zarf[(i + 1) % zarf.length];
+    alan += x1 * y2 - x2 * y1;
+  }
+  return {
+    boy: Math.max(...xs) - Math.min(...xs),
+    en: Math.max(...ys) - Math.min(...ys),
+    alan: Math.abs(alan) / 2,
+  };
 }

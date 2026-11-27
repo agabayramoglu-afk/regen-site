@@ -51,7 +51,14 @@ export function FormaAvatar({
   );
 }
 
-export function KapakBandi({ kapak, className = "" }: { kapak: string; className?: string }) {
+export function KapakBandi({ kapak, gorsel, className = "" }: { kapak: string; gorsel?: string; className?: string }) {
+  if (kapak === "gorsel" && gorsel) {
+    return (
+      <div aria-hidden="true" className={`regen-kapak regen-kapak-gorsel ${className}`}>
+        <img src={`/gorsel/${gorsel}`} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      </div>
+    );
+  }
   return <div aria-hidden="true" className={`regen-kapak regen-kapak-${kapakGecerli(kapak)} ${className}`} />;
 }
 

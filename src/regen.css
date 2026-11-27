@@ -198,6 +198,16 @@
   position: absolute;
   inset: 0;
 }
+.regen-kapak-gorsel {
+  overflow: hidden;
+  background: #15120f;
+}
+.regen-kapak-gorsel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(11, 10, 9, 0) 40%, rgba(11, 10, 9, 0.75) 100%);
+}
 .regen-kapak-kor {
   background:
     radial-gradient(70% 120% at 15% 0%, rgba(255, 178, 127, 0.9), rgba(255, 178, 127, 0) 55%),
@@ -219,4 +229,22 @@
     repeating-linear-gradient(135deg, rgba(246, 243, 234, 0.07) 0 2px, transparent 2px 14px),
     radial-gradient(50% 120% at 20% 100%, rgba(249, 75, 2, 0.35), transparent 60%),
     #121010;
+}
+
+/* Sunum modu ve PDF çıktısı */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 0;
+  }
+  html,
+  body {
+    background: #0b0a09 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .regen-sunum-sayfa {
+    break-after: page;
+    min-height: 100vh;
+  }
 }

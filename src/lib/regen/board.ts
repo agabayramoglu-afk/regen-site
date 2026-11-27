@@ -23,7 +23,9 @@ export type IsaretTur =
   | "rakip_cember"
   | "soru"
   | "etiket"
-  | "alan";
+  | "alan"
+  | "olcu"
+  | "boya";
 
 export type Isaret = {
   id: string;
@@ -34,6 +36,11 @@ export type Isaret = {
 
 export type TahtaTur = "dizilis" | "taktik";
 
+export type Gorunum = "tam" | "yarim" | "dikey";
+
+/** Maç görüntüsü üzerine çizimde arka plan görseli. */
+export type Arkaplan = { id: string; en: number; boy: number };
+
 export type Tahta = {
   v: 1;
   tur: TahtaTur;
@@ -42,7 +49,63 @@ export type Tahta = {
   oyuncular: Oyuncu[];
   top: { x: number; y: number } | null;
   isaretler: Isaret[];
+  gorunum?: Gorunum;
+  arkaplan?: Arkaplan | null;
 };
+
+/**
+ * Tahtanın çizim geometrisi. Oyuncu ve işaret koordinatları her zaman "saha birimi"dir
+ * (metre; görüntü modunda görüntünün genişliği 105 birimdir). P saha biriminden SVG'ye,
+ * ters SVG'den saha birimine çevirir.
+ */
+export type Geometri = {
+  viewBox: string;
+  en: number;
+  boy: number;
+  dikey: boolean;
+  gorselli: boolean;
+  metrik: boolean;
+  P: (x: number, y: number) => [number, number];
+  ters: (px: number, py: number) => [number, number];
+};
+
+export function geometri(t: Pick<Tahta, "gorunum" | "arkaplan">): Geometri {
+  if (t.arkaplan) {
+    const boy = Math.round((t.arkaplan.boy / t.arkaplan.en) * SAHA_EN * 100) / 100;
+    return {
+      viewBox: `0 0 ${SAHA_EN * 10} ${boy * 10}`,
+      en: SAHA_EN,
+      boy,
+      dikey: false,
+      gorselli: true,
+      metrik: false,
+      P: (x, y) => [x * 10, y * 10],
+      ters: (px, py) => [px / 10, py / 10],
+    };
+  }
+  if (t.gorunum === "dikey") {
+    return {
+      viewBox: "-40 -40 760 1130",
+      en: SAHA_EN,
+      boy: SAHA_BOY,
+      dikey: true,
+      gorselli: false,
+      metrik: true,
+      P: (x, y) => [y * 10, (SAHA_EN - x) * 10],
+      ters: (px, py) => [SAHA_EN - py / 10, px / 10],
+    };
+  }
+  return {
+    viewBox: t.gorunum === "yarim" ? "485 -40 605 760" : "-40 -40 1130 760",
+    en: SAHA_EN,
+    boy: SAHA_BOY,
+    dikey: false,
+    gorselli: false,
+    metrik: true,
+    P: (x, y) => [x * 10, y * 10],
+    ters: (px, py) => [px / 10, py / 10],
+  };
+}
 
 export const SAHA_EN = 105;
 export const SAHA_BOY = 68;
@@ -162,7 +225,8 @@ export function dizilisDegistir(t: Tahta, dizilis: string, taraf: "biz" | "rakip
   };
 }
 
-const TURLER: IsaretTur[] = ["pas", "kosu", "surme", "rakip", "cember", "rakip_cember", "soru", "etiket", "alan"];
+const TURLER: IsaretTur[] = ["pas", "kosu", "surme", "rakip", "cember", "rakip_cember", "soru", "etiket", "alan", "olcu", "boya"];
+const GORUNUMLER: Gorunum[] = ["tam", "yarim", "dikey"];
 const TAKIMLAR: Takim[] = ["biz", "rakip", "kaleci", "rakip_kaleci"];
 
 const sayi = (v: unknown, min: number, max: number) =>
@@ -177,33 +241,41 @@ export function tahtaTemizle(girdi: unknown): Tahta | null {
   const oyuncular = Array.isArray(g.oyuncular) ? g.oyuncular.slice(0, 30) : [];
   const isaretler = Array.isArray(g.isaretler) ? g.isaretler.slice(0, 80) : [];
   const top = g.top && typeof g.top === "object" ? (g.top as Record<string, unknown>) : null;
+  const ak = g.arkaplan && typeof g.arkaplan === "object" ? (g.arkaplan as Record<string, unknown>) : null;
+  const arkaplan =
+    ak && typeof ak.id === "string" && /^[a-f0-9]{8,40}$/.test(ak.id)
+      ? { id: ak.id, en: sayi(ak.en, 1, 10000), boy: sayi(ak.boy, 1, 10000) }
+      : null;
+  const ymax = arkaplan ? (arkaplan.boy / arkaplan.en) * SAHA_EN : SAHA_BOY;
   return {
     v: 1,
     tur,
     dizilis: metin(g.dizilis, 12) || "4-3-3",
     rakipDizilis: typeof g.rakipDizilis === "string" ? metin(g.rakipDizilis, 12) : null,
+    gorunum: GORUNUMLER.includes(g.gorunum as Gorunum) ? (g.gorunum as Gorunum) : "tam",
+    arkaplan,
     oyuncular: oyuncular.map((o, i) => {
       const r = (o ?? {}) as Record<string, unknown>;
       const takim = TAKIMLAR.includes(r.takim as Takim) ? (r.takim as Takim) : "biz";
       return {
         id: metin(r.id, 20) || `o${i}`,
         x: sayi(r.x, 0, SAHA_EN),
-        y: sayi(r.y, 0, SAHA_BOY),
+        y: sayi(r.y, 0, ymax),
         no: metin(r.no, 3),
         ad: metin(r.ad, 24),
         takim,
         ...(metin(r.not, 140) ? { not: metin(r.not, 140) } : {}),
       };
     }),
-    top: top ? { x: sayi(top.x, 0, SAHA_EN), y: sayi(top.y, 0, SAHA_BOY) } : null,
+    top: top ? { x: sayi(top.x, 0, SAHA_EN), y: sayi(top.y, 0, ymax) } : null,
     isaretler: isaretler
       .map((m, i) => {
         const r = (m ?? {}) as Record<string, unknown>;
         if (!TURLER.includes(r.tur as IsaretTur)) return null;
-        const p = Array.isArray(r.p) ? r.p.slice(0, 2) : [];
+        const p = Array.isArray(r.p) ? r.p.slice(0, r.tur === "boya" ? 400 : 2) : [];
         const noktalar = p.map((q) => {
           const a = Array.isArray(q) ? q : [0, 0];
-          return [sayi(a[0], -5, SAHA_EN + 5), sayi(a[1], -5, SAHA_BOY + 5)] as [number, number];
+          return [Math.round(sayi(a[0], -5, SAHA_EN + 5) * 10) / 10, Math.round(sayi(a[1], -5, ymax + 5) * 10) / 10] as [number, number];
         });
         if (noktalar.length === 0) return null;
         const isaret: Isaret = { id: metin(r.id, 20) || `m${i}`, tur: r.tur as IsaretTur, p: noktalar };

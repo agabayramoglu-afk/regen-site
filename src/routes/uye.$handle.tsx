@@ -1,8 +1,10 @@
+import { useRef, useState } from "react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 
 import { profilGetir, type TahtaOzet } from "@/lib/regen/api.functions";
 import { DIZILISLER, takimKur, type Tahta } from "@/lib/regen/board";
-import { HAZIR_KLASORLER, KLASORSUZ } from "@/lib/regen/profil";
+import { basHarfler, formaRengi, HAZIR_KLASORLER, KLASORSUZ } from "@/lib/regen/profil";
+import { analistKartiIndir } from "@/components/regen/disa-aktar";
 import { tarihYaz } from "@/lib/regen/metin";
 import { FormaAvatar, KapakBandi, SosyalBaglantilar } from "@/components/regen/profil-ogeler";
 import { YaziKarti } from "@/components/regen/site";
@@ -92,12 +94,42 @@ function UyeProfili() {
     favoriDizilis ? { ad: "Favori diziliş", deger: favoriDizilis } : null,
     p.favori_oyuncu ? { ad: "Favori oyuncu", deger: p.favori_oyuncu } : null,
   ].filter((f): f is { ad: string; deger: string } => f !== null);
+  const kartTahtasi = favoriTahta ?? (vitrin[0] ? coz(vitrin[0].data) : null) ?? (tahtalar[0] ? coz(tahtalar[0].data) : null);
+  const kartSahaBasligi = favoriTahta ? `favori diziliş ${favoriDizilis}` : (vitrin[0] ?? tahtalar[0])?.title ?? "";
+  const kartRef = useRef<HTMLDivElement>(null);
+  const [kartHazirlaniyor, setKartHazirlaniyor] = useState(false);
+  const kartIndir = async () => {
+    setKartHazirlaniyor(true);
+    try {
+      const r = formaRengi(p.renk);
+      await analistKartiIndir(
+        {
+          isim: p.name,
+          handle: p.handle,
+          formaDolgu: r.dolgu,
+          formaYazi: r.yazi,
+          formaMetni: p.forma_no?.trim() || basHarfler(p.name) || "R",
+          konum: p.konum,
+          favoriler,
+          istatistik: [
+            { ad: "Yazı", deger: yazilar.length },
+            { ad: "Çizim", deger: tahtalar.length },
+            { ad: "Beğeni", deger: begeniToplam },
+          ],
+          sahaBasligi: kartSahaBasligi,
+        },
+        kartRef.current?.querySelector("svg") ?? null,
+      );
+    } finally {
+      setKartHazirlaniyor(false);
+    }
+  };
 
   return (
     <main className="pb-24">
       <section aria-labelledby="profil-adi">
         <div className="relative h-44 overflow-hidden md:h-60">
-          <KapakBandi kapak={p.kapak} />
+          <KapakBandi kapak={p.kapak} gorsel={p.kapak_gorsel} />
           <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-zemin to-transparent" />
         </div>
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
@@ -111,14 +143,29 @@ function UyeProfili() {
                 {p.role === "admin" ? " · Regen" : ""}
               </p>
             </div>
-            {benim ? (
-              <div className="flex flex-wrap gap-3 pb-2">
-                <Link to="/ayarlar" className="regen-cta-beyaz inline-flex min-h-11 items-center rounded-full px-5 font-extrabold">
-                  Profili düzenle
-                </Link>
-                <Link to="/tahta" search={{}} className="regen-cta-kesikli inline-flex min-h-11 items-center px-5 font-extrabold">
-                  Yeni çizim
-                </Link>
+            <div className="flex flex-wrap gap-3 pb-2">
+              {benim ? (
+                <>
+                  <Link to="/ayarlar" className="regen-cta-beyaz inline-flex min-h-11 items-center rounded-full px-5 font-extrabold">
+                    Profili düzenle
+                  </Link>
+                  <Link to="/tahta" search={{}} className="regen-cta-kesikli inline-flex min-h-11 items-center px-5 font-extrabold">
+                    Yeni çizim
+                  </Link>
+                </>
+              ) : null}
+              <button
+                type="button"
+                onClick={kartIndir}
+                disabled={kartHazirlaniyor}
+                className="inline-flex min-h-11 items-center rounded-full border-2 border-white/25 px-5 font-extrabold hover:border-white/60 disabled:opacity-60"
+              >
+                {kartHazirlaniyor ? "Kart hazırlanıyor" : "Analist kartı indir"}
+              </button>
+            </div>
+            {kartTahtasi ? (
+              <div ref={kartRef} aria-hidden="true" className="hidden">
+                <TahtaSvg tahta={kartTahtasi} baslik="" />
               </div>
             ) : null}
           </div>
@@ -144,7 +191,8 @@ function UyeProfili() {
                 </p>
               ) : null}
             </div>
-            <dl className="regen-cam grid grid-cols-3 self-start rounded-3xl text-center">
+            <div className="flex flex-col gap-3 self-start">
+            <dl className="regen-cam grid grid-cols-3 rounded-3xl text-center">
               <div className="p-5">
                 <dt className="text-xs font-bold text-soluk">Yazı</dt>
                 <dd className="text-3xl font-black">{yazilar.length}</dd>
@@ -158,6 +206,12 @@ function UyeProfili() {
                 <dd className="text-3xl font-black">{begeniToplam}</dd>
               </div>
             </dl>
+            {benim ? (
+              <p className="px-2 text-sm text-soluk">
+                Profilin <strong className="text-yazi">{p.goruntulenme.toLocaleString("tr-TR")}</strong> kez görüntülendi. Bu sayıyı yalnızca sen görürsün.
+              </p>
+            ) : null}
+            </div>
           </div>
         </div>
       </section>
@@ -188,9 +242,16 @@ function UyeProfili() {
       ) : null}
 
       <section aria-labelledby="taktik-odasi" className="mx-auto mt-16 max-w-7xl px-4 sm:px-6">
-        <div className="mb-6 flex flex-col gap-2">
-          <span className="font-el text-2xl font-bold text-turuncu-acik">planlar, dizilişler, notlar</span>
-          <h2 id="taktik-odasi" className="text-3xl font-black md:text-4xl">Taktik odası</h2>
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div className="flex flex-col gap-2">
+            <span className="font-el text-2xl font-bold text-turuncu-acik">planlar, dizilişler, notlar</span>
+            <h2 id="taktik-odasi" className="text-3xl font-black md:text-4xl">Taktik odası</h2>
+          </div>
+          {tahtalar.length ? (
+            <Link to="/sunum/$handle" params={{ handle: p.handle }} search={{}} className="regen-parlak inline-flex min-h-11 items-center rounded-full px-5 font-extrabold">
+              Sunum modunda aç
+            </Link>
+          ) : null}
         </div>
         {klasorler.length === 0 ? (
           <div className="regen-cam flex flex-col items-start gap-4 rounded-3xl p-8">
@@ -206,10 +267,18 @@ function UyeProfili() {
           <div className="flex flex-col gap-12">
             {klasorler.map(([ad, liste]) => (
               <div key={ad}>
-                <h3 className="mb-4 flex items-baseline gap-3 text-xl font-black">
-                  {ad}
+                <div className="mb-4 flex flex-wrap items-baseline gap-3">
+                  <h3 className="text-xl font-black">{ad}</h3>
                   <span className="text-sm font-bold text-soluk">{liste.length}</span>
-                </h3>
+                  <Link
+                    to="/sunum/$handle"
+                    params={{ handle: p.handle }}
+                    search={{ klasor: ad === KLASORSUZ ? "" : ad }}
+                    className="ml-auto text-sm font-bold text-turuncu-acik hover:underline"
+                  >
+                    Sunum / PDF
+                  </Link>
+                </div>
                 <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                   {liste.map((t) => (
                     <TahtaKarti key={t.id} t={t} benim={benim} />

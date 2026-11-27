@@ -7,20 +7,21 @@ import {
   bosTahta,
   DIZILIS_ADLARI,
   dizilisDegistir,
-  SAHA_BOY,
-  SAHA_EN,
+  geometri,
   yeniId,
+  type Gorunum,
   type Isaret,
   type IsaretTur,
   type Tahta,
   type TahtaTur,
 } from "@/lib/regen/board";
-import { RENK, TahtaSvg } from "./tahta-svg";
+import { kompaktlik, RENK, TahtaSvg } from "./tahta-svg";
+import { dikeyIndir, dosyaAdi, gorselYukle, yatayIndir } from "./disa-aktar";
 import { HAZIR_KLASORLER } from "@/lib/regen/profil";
 
 type Arac = "sec" | IsaretTur | "sil";
 
-const ARACLAR: { arac: Arac; ad: string; ipucu: string; sadeceTaktik?: boolean }[] = [
+const ARACLAR: { arac: Arac; ad: string; ipucu: string; sadeceTaktik?: boolean; sadeceSaha?: boolean }[] = [
   { arac: "sec", ad: "Taşı", ipucu: "Oyuncuları, topu ve çizimleri sürükleyerek taşı. İsmini düzenlemek için oyuncuya dokun." },
   { arac: "pas", ad: "Pas", ipucu: "Pasın başladığı yerden bittiği yere sürükle." },
   { arac: "kosu", ad: "Topsuz koşu", ipucu: "Koşunun başlangıcından hedefine sürükle." },
@@ -31,6 +32,8 @@ const ARACLAR: { arac: Arac; ad: string; ipucu: string; sadeceTaktik?: boolean }
   { arac: "soru", ad: "Kararsızlık", ipucu: "Rakibin kararsız kaldığı yere dokun.", sadeceTaktik: true },
   { arac: "alan", ad: "Alan", ipucu: "Kontrol ettiğin ya da boş kalan alanı köşeden köşeye sürükle." },
   { arac: "etiket", ad: "Etiket", ipucu: "Metni yaz, sonra sahada yerine dokun." },
+  { arac: "boya", ad: "Bölge boya", ipucu: "Basılı tutup boya: oyuncunun ya da takımın en çok bulunduğu bölgeler (ısı haritası)." },
+  { arac: "olcu", ad: "Ölç", ipucu: "İki nokta arasında sürükle; mesafe metre olarak yazılır.", sadeceSaha: true },
   { arac: "sil", ad: "Sil", ipucu: "Silmek istediğin çizime dokun." },
 ];
 
@@ -54,6 +57,10 @@ function AracOrnegi({ arac }: { arac: Arac }) {
     ic = <rect x={5} y={5} width={22} height={16} rx={4} fill={RENK.turuncu} fillOpacity={0.25} stroke={RENK.turuncu} strokeWidth={2} strokeDasharray="4 3" />;
   else if (arac === "etiket")
     ic = <rect x={4} y={7} width={24} height={12} rx={3} fill={RENK.turuncu} />;
+  else if (arac === "boya")
+    ic = <ellipse cx={16} cy={13} rx={11} ry={8} fill={RENK.turuncu} fillOpacity={0.55} />;
+  else if (arac === "olcu")
+    ic = <path d="M4 13 L 28 13 M4 8 L 4 18 M28 8 L 28 18" stroke="#FFFFFF" strokeWidth={2.4} strokeDasharray="0" strokeLinecap="round" />;
   else if (arac === "sil")
     ic = <path d="M9 7 L 23 21 M23 7 L 9 21" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" />;
   else
@@ -66,7 +73,7 @@ function AracOrnegi({ arac }: { arac: Arac }) {
 }
 
 const TIKLAMA: Arac[] = ["cember", "rakip_cember", "soru", "etiket"];
-const SURUKLEME: Arac[] = ["pas", "kosu", "surme", "rakip", "alan"];
+const SURUKLEME: Arac[] = ["pas", "kosu", "surme", "rakip", "alan", "olcu"];
 
 type KaydetSonuc = { id: string };
 
@@ -79,6 +86,8 @@ export function TahtaEditor({
   baslangicNotlar,
   baslangicSabit,
   baslangicAcik,
+  kaydetEtiketi,
+  kaydedildiMesaji,
   girisli,
   kaydet,
 }: {
@@ -90,6 +99,8 @@ export function TahtaEditor({
   baslangicNotlar?: string;
   baslangicSabit?: boolean;
   baslangicAcik?: boolean;
+  kaydetEtiketi?: string;
+  kaydedildiMesaji?: string;
   girisli: boolean;
   kaydet: (girdi: {
     id: string | null;
@@ -116,6 +127,10 @@ export function TahtaEditor({
   const [kayitId, setKayitId] = useState<string | null>(baslangicId ?? null);
   const [durum, setDurum] = useState<{ tur: "ok" | "hata"; metin: string } | null>(null);
   const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [yukleniyor, setYukleniyor] = useState(false);
+  const [disaAktariliyor, setDisaAktariliyor] = useState(false);
+  const [islemHatasi, setIslemHatasi] = useState<string | null>(null);
+  const geo = geometri(tahta);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const surukle = useRef<{ tur: "oyuncu" | "top" | "isaret"; id: string; son?: [number, number] } | null>(null);
   const yuklendi = useRef(false);
@@ -164,7 +179,8 @@ export function TahtaEditor({
     const m = svg.getScreenCTM();
     if (!m) return [0, 0];
     const p = pt.matrixTransform(m.inverse());
-    return [Math.round((p.x / 10) * 10) / 10, Math.round((p.y / 10) * 10) / 10];
+    const [x, y] = geo.ters(p.x, p.y);
+    return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
   };
 
   const yakinOyuncu = (x: number, y: number) => {
@@ -193,6 +209,11 @@ export function TahtaEditor({
       const m: Isaret = { id: yeniId(), tur: arac as IsaretTur, p: [p] };
       if (arac === "etiket") m.metin = etiketMetni.trim().slice(0, 28) || "Not";
       degistir((t) => ({ ...t, isaretler: [...t.isaretler, m] }));
+      return;
+    }
+    if (arac === "boya") {
+      svgRef.current?.setPointerCapture(e.pointerId);
+      setTaslak({ id: yeniId(), tur: "boya", p: [[x, y]] });
       return;
     }
     if (SURUKLEME.includes(arac)) {
@@ -236,8 +257,8 @@ export function TahtaEditor({
     const s = surukle.current;
     if (s) {
       const [x, y] = noktaAl(e);
-      const cx = Math.min(SAHA_EN + 2, Math.max(-2, x));
-      const cy = Math.min(SAHA_BOY + 2, Math.max(-2, y));
+      const cx = Math.min(geo.en + 2, Math.max(-2, x));
+      const cy = Math.min(geo.boy + 2, Math.max(-2, y));
       if (s.tur === "isaret") {
         const [sx, sy] = s.son ?? [x, y];
         const dx = x - sx;
@@ -257,6 +278,12 @@ export function TahtaEditor({
     }
     if (taslak) {
       const [x, y] = noktaAl(e);
+      if (taslak.tur === "boya") {
+        const son = taslak.p[taslak.p.length - 1];
+        if (Math.hypot(son[0] - x, son[1] - y) < 0.8 || taslak.p.length >= 400) return;
+        setTaslak({ ...taslak, p: [...taslak.p, [x, y]] });
+        return;
+      }
       setTaslak({ ...taslak, p: [taslak.p[0], [x, y]] });
     }
   };
@@ -264,6 +291,12 @@ export function TahtaEditor({
   const birak = () => {
     if (surukle.current) {
       surukle.current = null;
+      return;
+    }
+    if (taslak && taslak.tur === "boya") {
+      const m: Isaret = taslak.p.length > 1 ? taslak : { ...taslak, p: [taslak.p[0], [taslak.p[0][0] + 0.2, taslak.p[0][1]]] };
+      degistir((t) => ({ ...t, isaretler: [...t.isaretler, m] }));
+      setTaslak(null);
       return;
     }
     if (taslak) {
@@ -316,33 +349,61 @@ export function TahtaEditor({
     setSecili(null);
   };
 
-  const pngIndir = async () => {
+  const gorselIndir = async (dikey: boolean) => {
     const svg = svgRef.current;
     if (!svg) return;
-    const kopya = svg.cloneNode(true) as SVGSVGElement;
-    kopya.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-    kopya.setAttribute("width", "2260");
-    kopya.setAttribute("height", "1520");
-    const veri = new XMLSerializer().serializeToString(kopya);
-    const url = URL.createObjectURL(new Blob([veri], { type: "image/svg+xml;charset=utf-8" }));
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 2260;
-      canvas.height = 1520;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.fillStyle = RENK.kagit;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      const a = document.createElement("a");
-      a.download = `regen-${tur}-${(baslik || "cizim").replace(/\s+/g, "-").toLowerCase()}.png`;
-      a.href = canvas.toDataURL("image/png");
-      a.click();
-    };
-    img.src = url;
+    setDisaAktariliyor(true);
+    setIslemHatasi(null);
+    try {
+      if (dikey) {
+        await dikeyIndir(svg, {
+          baslik: baslik || (tur === "dizilis" ? `Diziliş ${tahta.dizilis}` : "Taktik çizim"),
+          ust: tur === "dizilis" ? "diziliş" : tahta.arkaplan ? "maç analizi" : "taktik tahta",
+          ad: dosyaAdi("story", baslik),
+        });
+      } else {
+        await yatayIndir(svg, dosyaAdi(tur, baslik));
+      }
+    } catch (err) {
+      setIslemHatasi(err instanceof Error ? err.message : "Görsel hazırlanamadı.");
+    } finally {
+      setDisaAktariliyor(false);
+    }
   };
+
+  const gorunumSec = (g: Gorunum) => degistir((t) => ({ ...t, gorunum: g }));
+
+  const goruntuSec = async (dosya: File | undefined) => {
+    if (!dosya) return;
+    setIslemHatasi(null);
+    setYukleniyor(true);
+    try {
+      const r = await gorselYukle(dosya, "cizim");
+      degistir((t) => ({
+        ...t,
+        arkaplan: { id: r.id, en: r.en, boy: r.boy },
+        gorunum: "tam",
+        oyuncular: [],
+        top: null,
+        isaretler: [],
+      }));
+      setSecili(null);
+      setArac("pas");
+    } catch (err) {
+      setIslemHatasi(err instanceof Error ? err.message : "Görsel yüklenemedi.");
+    } finally {
+      setYukleniyor(false);
+    }
+  };
+
+  const sahayaDon = () => {
+    const bos = bosTahta(tur);
+    degistir((t) => ({ ...bos, gorunum: t.gorunum === "dikey" || t.gorunum === "yarim" ? t.gorunum : "tam", arkaplan: null }));
+  };
+
+  const kompBiz = geo.metrik ? kompaktlik(tahta.oyuncular, "biz") : null;
+  const kompRakip = geo.metrik ? kompaktlik(tahta.oyuncular, "rakip") : null;
+  const metreYaz = (n: number) => `${n.toFixed(1).replace(".", ",")} m`;
 
   const kaydetTikla = async () => {
     setDurum(null);
@@ -362,7 +423,7 @@ export function TahtaEditor({
         sabit,
       });
       setKayitId(r.id);
-      setDurum({ tur: "ok", metin: "Kaydedildi." });
+      setDurum({ tur: "ok", metin: kaydedildiMesaji ?? "Kaydedildi." });
     } catch (err) {
       setDurum({ tur: "hata", metin: err instanceof Error ? err.message : "Kaydedilemedi." });
     } finally {
@@ -370,7 +431,7 @@ export function TahtaEditor({
     }
   };
 
-  const gorunurAraclar = ARACLAR.filter((a) => tur === "taktik" || !a.sadeceTaktik);
+  const gorunurAraclar = ARACLAR.filter((a) => (tur === "taktik" || !a.sadeceTaktik) && (geo.metrik || !a.sadeceSaha));
   const aktifIpucu = ARACLAR.find((a) => a.arac === arac)?.ipucu;
 
   return (
@@ -438,13 +499,71 @@ export function TahtaEditor({
           <button type="button" onClick={sifirla} className="min-h-11 rounded-lg border-2 border-white/25 px-4 text-sm font-bold">
             Baştan başla
           </button>
-          <button type="button" onClick={pngIndir} className="min-h-11 rounded-lg border-2 border-white/25 px-4 text-sm font-bold">
+          <button type="button" onClick={() => gorselIndir(false)} disabled={disaAktariliyor} className="min-h-11 rounded-lg border-2 border-white/25 px-4 text-sm font-bold disabled:opacity-50">
             Görsel indir
           </button>
+          <button type="button" onClick={() => gorselIndir(true)} disabled={disaAktariliyor} className="regen-parlak min-h-11 rounded-lg px-4 text-sm font-extrabold disabled:opacity-50">
+            Reels / Story (9:16)
+          </button>
         </div>
+        {islemHatasi ? <p role="alert" className="mt-3 text-sm font-bold text-turuncu-acik">{islemHatasi}</p> : null}
       </div>
 
       <aside className="flex flex-col gap-5">
+        <section className="regen-cam rounded-3xl p-5">
+          <h2 className="mb-3 text-lg font-black">Zemin</h2>
+          {tahta.arkaplan ? (
+            <div className="flex flex-col gap-3">
+              <p className="text-sm leading-relaxed text-soluk">Maç görüntüsü üzerinde çiziyorsun. Ok, çember, alan, etiket ve bölge boyama kullanılabilir.</p>
+              <button type="button" onClick={sahayaDon} className="min-h-11 rounded-full border-2 border-white/25 px-4 text-sm font-extrabold hover:border-white/60">
+                Sahaya dön
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <div role="group" aria-label="Saha görünümü" className="flex flex-wrap gap-2">
+                {([
+                  ["tam", "Tam saha"],
+                  ["yarim", "Yarım saha"],
+                  ["dikey", "Dikey"],
+                ] as [Gorunum, string][]).map(([g, ad]) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => gorunumSec(g)}
+                    aria-pressed={(tahta.gorunum ?? "tam") === g}
+                    className={`min-h-11 rounded-full border-2 px-3.5 text-sm font-extrabold ${
+                      (tahta.gorunum ?? "tam") === g ? "border-white bg-white text-zemin" : "border-white/15 hover:border-white/60"
+                    }`}
+                  >
+                    {ad}
+                  </button>
+                ))}
+              </div>
+              {tur === "taktik" ? (
+                girisli ? (
+                  <label className={`flex min-h-11 cursor-pointer items-center justify-center rounded-full border-2 border-dashed border-turuncu-acik px-4 text-sm font-extrabold ${yukleniyor ? "opacity-60" : "hover:bg-turuncu/15"}`}>
+                    {yukleniyor ? "Görüntü yükleniyor" : "Maç görüntüsü üzerine çiz"}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      disabled={yukleniyor}
+                      onChange={(e) => {
+                        void goruntuSec(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                ) : (
+                  <p className="text-sm text-soluk">Maç görüntüsü üzerine çizmek için giriş yap.</p>
+                )
+              ) : null}
+            </div>
+          )}
+        </section>
+
+        {tahta.arkaplan ? null : (
         <section className="regen-cam rounded-3xl p-5">
           <h2 className="mb-3 text-lg font-black">{tur === "dizilis" ? "Diziliş" : "Bizim diziliş"}</h2>
           <div className="flex flex-wrap gap-2">
@@ -483,6 +602,28 @@ export function TahtaEditor({
             </>
           ) : null}
         </section>
+        )}
+
+        {kompBiz || kompRakip ? (
+          <section className="regen-cam rounded-3xl p-5">
+            <h2 className="mb-1 text-lg font-black">Kompaktlık</h2>
+            <p className="mb-3 text-xs text-soluk">Kaleciler hariç saha oyuncularının kapladığı alan; oyuncuları taşıdıkça değişir.</p>
+            <dl className="grid grid-cols-[auto_1fr_1fr] gap-x-3 gap-y-1.5 text-sm">
+              <span />
+              <dt className="font-extrabold text-turuncu-acik">Biz</dt>
+              <dt className="font-extrabold">Rakip</dt>
+              <span className="text-soluk">Boy</span>
+              <dd className="font-bold">{kompBiz ? metreYaz(kompBiz.boy) : "-"}</dd>
+              <dd className="font-bold">{kompRakip ? metreYaz(kompRakip.boy) : "-"}</dd>
+              <span className="text-soluk">En</span>
+              <dd className="font-bold">{kompBiz ? metreYaz(kompBiz.en) : "-"}</dd>
+              <dd className="font-bold">{kompRakip ? metreYaz(kompRakip.en) : "-"}</dd>
+              <span className="text-soluk">Alan</span>
+              <dd className="font-bold">{kompBiz ? `${Math.round(kompBiz.alan).toLocaleString("tr-TR")} m²` : "-"}</dd>
+              <dd className="font-bold">{kompRakip ? `${Math.round(kompRakip.alan).toLocaleString("tr-TR")} m²` : "-"}</dd>
+            </dl>
+          </section>
+        ) : null}
 
         <section className="regen-cam rounded-3xl p-5">
           <h2 className="mb-1 text-lg font-black">Oyuncu</h2>
@@ -571,7 +712,7 @@ export function TahtaEditor({
                 disabled={kaydediliyor}
                 className="regen-parlak min-h-12 rounded-full px-5 font-extrabold disabled:opacity-60"
               >
-                {kaydediliyor ? "Kaydediliyor" : kayitId ? "Güncelle" : "Kaydet"}
+                {kaydediliyor ? "Kaydediliyor" : (kaydetEtiketi ?? (kayitId ? "Güncelle" : "Kaydet"))}
               </button>
               {durum ? (
                 <p role="status" className={`text-sm font-bold ${durum.tur === "ok" ? "text-yazi" : "text-turuncu-acik"}`}>{durum.metin}</p>

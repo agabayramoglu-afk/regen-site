@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 
-import { konuAcKapa, konuKaydet, yaziDurumu, yaziOneCikar, yonetimVerisi } from "@/lib/regen/api.functions";
+import { konuAcKapa, konuKaydet, meydanKapat, meydanOlustur, yaziDurumu, yaziOneCikar, yonetimVerisi } from "@/lib/regen/api.functions";
 import { KonuEtiketi, SayfaBasligi } from "@/components/regen/site";
 import { tarihYaz } from "@/lib/regen/metin";
 
@@ -18,6 +18,11 @@ function Yonetim() {
   const [aciklama, setAciklama] = useState("");
   const [tur, setTur] = useState<"konu" | "kategori">("konu");
   const [hata, setHata] = useState<string | null>(null);
+  const [mBaslik, setMBaslik] = useState("");
+  const [mAciklama, setMAciklama] = useState("");
+  const [mCizim, setMCizim] = useState("");
+  const [mGun, setMGun] = useState(7);
+  const [mHata, setMHata] = useState<string | null>(null);
 
   if (!veri) {
     return (
@@ -39,6 +44,21 @@ function Yonetim() {
       await yenile();
     } catch (err) {
       setHata(err instanceof Error ? err.message : "Konu eklenemedi.");
+    }
+  };
+
+  const meydanEkle = async (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    setMHata(null);
+    try {
+      const cizim = mCizim || veri.cizimlerim[0]?.id || "";
+      const r = await meydanOlustur({ data: { baslik: mBaslik, aciklama: mAciklama, boardId: cizim, gun: mGun } });
+      setMBaslik("");
+      setMAciklama("");
+      await router.navigate({ to: "/meydan/$id", params: { id: r.id } });
+    } catch (err) {
+      const m = err instanceof Error ? err.message : "Açılamadı.";
+      setMHata(m.startsWith("[") ? "Başlık en az 4 karakter olmalı." : m);
     }
   };
 
@@ -138,6 +158,65 @@ function Yonetim() {
           </div>
           {hata ? <p role="alert" className="font-bold text-turuncu-acik">{hata}</p> : null}
           <button type="submit" className="min-h-12 regen-parlak rounded-full font-extrabold text-white">Konuyu aç</button>
+        </form>
+      </section>
+
+      <section aria-labelledby="meydan-yonet" className="mt-16 grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div>
+          <h2 id="meydan-yonet" className="mb-5 text-2xl font-black">Meydan okumaları</h2>
+          {veri.meydanlar.length === 0 ? (
+            <p className="rounded-2xl border-2 border-dashed border-white/15 p-8 text-soluk">Henüz meydan okuması açılmadı.</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {veri.meydanlar.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-yuzey p-4">
+                  <Link to="/meydan/$id" params={{ id: m.id }} className="min-w-0 flex-1 font-extrabold hover:text-turuncu-acik">
+                    {m.baslik}
+                  </Link>
+                  <span className="text-sm text-soluk">{m.cevap_sayisi} çözüm · bitiş {tarihYaz(m.bitis)}</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await meydanKapat({ data: { id: m.id, acik: m.durum !== "acik" } });
+                      await yenile();
+                    }}
+                    className="min-h-10 rounded-full border-2 border-white/20 px-4 text-sm font-bold hover:border-white/60"
+                  >
+                    {m.durum === "acik" ? "Kapat" : "Aç"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <form onSubmit={meydanEkle} className="regen-cam flex flex-col gap-3 self-start rounded-3xl p-6">
+          <h3 className="text-lg font-black">Yeni meydan okuması</h3>
+          {veri.cizimlerim.length === 0 ? (
+            <p className="text-sm text-soluk">
+              Önce pozisyonu <Link to="/tahta" search={{}} className="font-bold text-turuncu-acik underline">taktik tahtada</Link> çizip kaydet. Sonra burada seçebilirsin.
+            </p>
+          ) : (
+            <>
+              <label htmlFor="m-baslik" className="text-sm font-bold">Başlık</label>
+              <input id="m-baslik" value={mBaslik} onChange={(e) => setMBaslik(e.target.value)} maxLength={90} required placeholder="Örn. Bu presi nasıl kırarsın?" className="h-12 rounded-lg border border-white/15 bg-yuzey2 px-4 font-semibold" />
+              <label htmlFor="m-aciklama" className="text-sm font-bold">Açıklama</label>
+              <textarea id="m-aciklama" value={mAciklama} onChange={(e) => setMAciklama(e.target.value)} maxLength={600} rows={3} placeholder="Durumu ve beklediğin çözümü kısaca anlat." className="rounded-lg border border-white/15 bg-yuzey2 p-3" />
+              <label htmlFor="m-cizim" className="text-sm font-bold">Pozisyon (kayıtlı çizimin)</label>
+              <select id="m-cizim" value={mCizim || veri.cizimlerim[0]?.id} onChange={(e) => setMCizim(e.target.value)} className="h-12 rounded-lg border border-white/15 bg-yuzey2 px-3 font-semibold">
+                {veri.cizimlerim.map((c) => (
+                  <option key={c.id} value={c.id}>{c.title}</option>
+                ))}
+              </select>
+              <label htmlFor="m-gun" className="text-sm font-bold">Süre</label>
+              <select id="m-gun" value={mGun} onChange={(e) => setMGun(Number(e.target.value))} className="h-12 rounded-lg border border-white/15 bg-yuzey2 px-3 font-semibold">
+                {[3, 5, 7, 10, 14].map((g) => (
+                  <option key={g} value={g}>{g} gün</option>
+                ))}
+              </select>
+              {mHata ? <p role="alert" className="font-bold text-turuncu-acik">{mHata}</p> : null}
+              <button type="submit" className="regen-parlak min-h-11 rounded-full px-5 font-extrabold">Meydan okumasını aç</button>
+            </>
+          )}
         </form>
       </section>
 

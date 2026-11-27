@@ -4,6 +4,7 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { profilAyarlari, profilKaydet } from "@/lib/regen/api.functions";
 import { DIZILIS_ADLARI } from "@/lib/regen/board";
 import { FORMA_RENKLERI, KAPAKLAR } from "@/lib/regen/profil";
+import { gorselYukle } from "@/components/regen/disa-aktar";
 import { FormaAvatar, KapakBandi } from "@/components/regen/profil-ogeler";
 import { SayfaBasligi } from "@/components/regen/site";
 
@@ -39,12 +40,28 @@ function Ayarlar() {
     renk: p?.renk ?? "turuncu",
     forma_no: p?.forma_no ?? "",
     kapak: p?.kapak ?? "kor",
+    kapak_gorsel: p?.kapak_gorsel ?? "",
     instagram: p?.instagram ?? "",
     x_hesabi: p?.x_hesabi ?? "",
     youtube: p?.youtube ?? "",
   }));
   const [hata, setHata] = useState<string | null>(null);
   const [bekle, setBekle] = useState(false);
+  const [kapakYukleniyor, setKapakYukleniyor] = useState(false);
+
+  const kapakSec = async (dosya: File | undefined) => {
+    if (!dosya) return;
+    setHata(null);
+    setKapakYukleniyor(true);
+    try {
+      const r = await gorselYukle(dosya, "kapak");
+      setF((x) => ({ ...x, kapak: "gorsel", kapak_gorsel: r.id }));
+    } catch (err) {
+      setHata(err instanceof Error ? err.message : "Kapak yüklenemedi.");
+    } finally {
+      setKapakYukleniyor(false);
+    }
+  };
 
   if (!p) {
     return (
@@ -78,7 +95,7 @@ function Ayarlar() {
 
       <div className="regen-cam relative mt-10 overflow-hidden rounded-3xl">
         <div className="relative h-36">
-          <KapakBandi kapak={f.kapak} />
+          <KapakBandi kapak={f.kapak} gorsel={f.kapak_gorsel} />
         </div>
         <div className="relative z-10 -mt-12 flex items-end gap-4 px-6 pb-6">
           <FormaAvatar renk={f.renk} no={f.forma_no} isim={f.name || "Regen"} boyut={104} className="relative rounded-full shadow-2xl" />
@@ -171,7 +188,35 @@ function Ayarlar() {
                 <span className="block bg-yuzey px-3 py-2 text-sm font-bold">{k.ad}</span>
               </button>
             ))}
+            {f.kapak_gorsel ? (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={f.kapak === "gorsel"}
+                onClick={() => setF((x) => ({ ...x, kapak: "gorsel" }))}
+                className={`overflow-hidden rounded-2xl text-left ${f.kapak === "gorsel" ? "ring-2 ring-turuncu-acik" : "ring-1 ring-white/15"}`}
+              >
+                <span className="relative block h-20">
+                  <KapakBandi kapak="gorsel" gorsel={f.kapak_gorsel} />
+                </span>
+                <span className="block bg-yuzey px-3 py-2 text-sm font-bold">Kendi görselin</span>
+              </button>
+            ) : null}
           </div>
+          <label className={`mt-4 inline-flex min-h-11 cursor-pointer items-center rounded-full border-2 border-dashed border-turuncu-acik px-5 text-sm font-extrabold ${kapakYukleniyor ? "opacity-60" : "hover:bg-turuncu/15"}`}>
+            {kapakYukleniyor ? "Kapak yükleniyor" : f.kapak_gorsel ? "Başka bir kapak görseli yükle" : "Kendi kapak görselini yükle"}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="sr-only"
+              disabled={kapakYukleniyor}
+              onChange={(e) => {
+                void kapakSec(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <p className="mt-2 text-xs text-soluk">Geniş bir görsel seç (en az 1600 px genişlik iyi görünür). Gerçek kişi fotoğrafı yüklüyorsan kullanma hakkın olduğundan emin ol.</p>
         </fieldset>
 
         <fieldset className="grid gap-5 md:grid-cols-3">

@@ -14,6 +14,7 @@ const NAV = [
   { to: "/konular", ad: "Konular" },
   { to: "/dizilis", ad: "Diziliş kur" },
   { to: "/tahta", ad: "Taktik tahta" },
+  { to: "/meydan", ad: "Meydan okuması" },
 ] as const;
 
 export function UstMenu({ uye }: { uye: Uye | null }) {
@@ -30,7 +31,7 @@ export function UstMenu({ uye }: { uye: Uye | null }) {
   const navLink = "text-white/75 transition-colors hover:text-white [&.active]:text-turuncu-acik";
 
   return (
-    <header className="regen-ust sticky top-0 z-50 text-yazi">
+    <header className="regen-ust sticky top-0 z-50 text-yazi print:hidden">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-8 px-4 sm:px-6">
         <Link to="/" aria-label="Regen ana sayfa" className="shrink-0">
           <img src="/assets/regen/logo-beyaz.png" alt="Regen" width={104} height={35} className="h-auto w-26" />
@@ -111,7 +112,7 @@ export function UstMenu({ uye }: { uye: Uye | null }) {
 
 export function Altbilgi() {
   return (
-    <footer className="relative mt-10 overflow-hidden border-t border-white/10 bg-gece text-yazi">
+    <footer className="relative mt-10 overflow-hidden border-t border-white/10 bg-gece text-yazi print:hidden">
       <div aria-hidden="true" className="pointer-events-none absolute -top-40 left-1/2 h-80 w-[60rem] -translate-x-1/2 rounded-full bg-turuncu/20 blur-3xl" />
       <div className="relative mx-auto flex max-w-7xl flex-col items-center gap-5 px-6 pb-10 pt-16 text-center">
         <img src="/assets/regen/logo-beyaz.png" alt="Regen" width={150} height={51} className="h-auto w-36" />
@@ -122,6 +123,7 @@ export function Altbilgi() {
           <Link to="/konular" className="hover:text-white">Konular</Link>
           <Link to="/dizilis" className="hover:text-white">Diziliş kur</Link>
           <Link to="/tahta" className="hover:text-white">Taktik tahta</Link>
+          <Link to="/meydan" className="hover:text-white">Meydan okuması</Link>
         </nav>
         <p className="mt-4 text-sm text-white/45">© Regen</p>
       </div>
