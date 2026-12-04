@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as RPointerEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
-import { tahtaGetir, yaziGonder, yazmaVerisi } from "@/lib/regen/api.functions";
+import { FORMA_TURLERI, tahtaGetir, yaziGonder, yazmaVerisi, type FormaBilgisi } from "@/lib/regen/api.functions";
+import { gorselYukle } from "@/components/regen/disa-aktar";
+import { FORMA_TUR_ADI } from "@/components/regen/forma-ogeler";
 import { geometri, type Tahta } from "@/lib/regen/board";
 import { RENK, TahtaSvg } from "@/components/regen/tahta-svg";
 import { SayfaBasligi, YaziGovdesi } from "@/components/regen/site";
@@ -41,6 +43,30 @@ function Yaz() {
   const [kararCevap, setKararCevap] = useState<[number, number] | null>(null);
   const [cizimVerisi, setCizimVerisi] = useState<Tahta | null>(null);
   const onizlemeRef = useRef<SVGSVGElement | null>(null);
+  const yil = new Date().getFullYear();
+  const [forma, setForma] = useState({
+    takim: "",
+    sezon: new Date().getMonth() >= 5 ? `${yil}/${String(yil + 1).slice(2)}` : `${yil - 1}/${String(yil).slice(2)}`,
+    tur: "ic" as FormaBilgisi["tur"],
+    marka: "",
+    gorsel: null as string | null,
+    puan: null as number | null,
+  });
+  const [formaYukleniyor, setFormaYukleniyor] = useState(false);
+  const formaKonusu = konu === "kat-forma";
+  const formaGorselSec = async (dosya: File | undefined) => {
+    if (!dosya) return;
+    setHata(null);
+    setFormaYukleniyor(true);
+    try {
+      const r = await gorselYukle(dosya, "forma");
+      setForma((f) => ({ ...f, gorsel: r.id }));
+    } catch (err) {
+      setHata(err instanceof Error ? err.message : "Görsel yüklenemedi.");
+    } finally {
+      setFormaYukleniyor(false);
+    }
+  };
   const [govde, setGovde] = useState("");
   const [cizim, setCizim] = useState<string>(search.cizim ?? "");
   const [onizleme, setOnizleme] = useState(false);
@@ -101,6 +127,7 @@ function Yaz() {
           boardId: cizim || null,
           oyuncuId: secilenOyuncu?.id ?? null,
           karar: cizim && kararAcik ? { soru: kararSoru, sure: kararSure, cevap: kararCevap, aciklama: kararAciklama } : null,
+          forma: formaKonusu && (forma.takim.trim() || forma.gorsel) ? forma : null,
         },
       });
       await navigate({ to: "/paylas/$slug", params: { slug: r.slug }, search: { yeni: 1 } });
@@ -131,6 +158,72 @@ function Yaz() {
             ))}
           </select>
         </div>
+
+        {formaKonusu ? (
+          <fieldset className="regen-cam grid gap-4 rounded-2xl p-5 md:grid-cols-[200px_minmax(0,1fr)]">
+            <legend className="sr-only">Forma kartı</legend>
+            <div className="flex flex-col gap-2">
+              <div className="flex aspect-[4/5] items-center justify-center overflow-hidden rounded-xl bg-gece">
+                {forma.gorsel ? (
+                  <img src={`/gorsel/${forma.gorsel}`} alt="Yüklenen forma görseli" className="h-full w-full object-contain" />
+                ) : (
+                  <span className="px-4 text-center text-sm text-soluk">Forma görseli</span>
+                )}
+              </div>
+              <label className={`flex min-h-11 cursor-pointer items-center justify-center rounded-full border-2 border-dashed border-turuncu-acik px-3 text-sm font-extrabold ${formaYukleniyor ? "opacity-60" : "hover:bg-turuncu/15"}`}>
+                {formaYukleniyor ? "Yükleniyor" : forma.gorsel ? "Görseli değiştir" : "Görsel yükle"}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  disabled={formaYukleniyor}
+                  onChange={(e) => {
+                    void formaGorselSec(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+            <div className="flex flex-col gap-3">
+              <div>
+                <p className="font-extrabold">Forma kartı</p>
+                <p className="text-sm text-soluk">Yazının başında görünür; okurlar formaya 10 üzerinden puan verebilir. Hepsi isteğe bağlı.</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1.5 text-sm font-bold">
+                  Takım
+                  <input id="forma-takim" value={forma.takim} onChange={(e) => setForma({ ...forma, takim: e.target.value })} maxLength={60} className="h-11 rounded-lg border border-white/15 bg-yuzey2 px-3 font-semibold" />
+                </label>
+                <label className="flex flex-col gap-1.5 text-sm font-bold">
+                  Sezon
+                  <input id="forma-sezon" value={forma.sezon} onChange={(e) => setForma({ ...forma, sezon: e.target.value })} maxLength={20} className="h-11 rounded-lg border border-white/15 bg-yuzey2 px-3 font-semibold" />
+                </label>
+                <label className="flex flex-col gap-1.5 text-sm font-bold">
+                  Forma
+                  <select id="forma-tur" value={forma.tur} onChange={(e) => setForma({ ...forma, tur: e.target.value as FormaBilgisi["tur"] })} className="h-11 rounded-lg border border-white/15 bg-yuzey2 px-3 font-semibold">
+                    {FORMA_TURLERI.map((t) => (
+                      <option key={t} value={t}>{FORMA_TUR_ADI[t]}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1.5 text-sm font-bold">
+                  Marka
+                  <input id="forma-marka" value={forma.marka} onChange={(e) => setForma({ ...forma, marka: e.target.value })} maxLength={40} className="h-11 rounded-lg border border-white/15 bg-yuzey2 px-3 font-semibold" />
+                </label>
+                <label className="flex flex-col gap-1.5 text-sm font-bold sm:col-span-2">
+                  Senin puanın
+                  <select id="forma-puan" value={forma.puan ?? ""} onChange={(e) => setForma({ ...forma, puan: e.target.value ? Number(e.target.value) : null })} className="h-11 rounded-lg border border-white/15 bg-yuzey2 px-3 font-semibold">
+                    <option value="">Puan vermeden yaz</option>
+                    {Array.from({ length: 10 }, (_, i) => 10 - i).map((n) => (
+                      <option key={n} value={n}>{n} / 10</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <p className="text-xs text-soluk">Görseli resmi tanıtımdan alıyorsan kaynağını yazında belirt.</p>
+            </div>
+          </fieldset>
+        ) : null}
 
         <div className="flex flex-col gap-2">
           <label htmlFor="baslik" className="font-bold">Başlık</label>

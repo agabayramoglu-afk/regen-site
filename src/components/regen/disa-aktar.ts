@@ -210,7 +210,7 @@ export async function gorselKucult(dosya: File, maks = 1600) {
   }
 }
 
-export async function gorselYukle(dosya: File, tur: "cizim" | "kapak") {
+export async function gorselYukle(dosya: File, tur: "cizim" | "kapak" | "forma") {
   if (!dosya.type.startsWith("image/")) throw new Error("Lütfen bir görsel dosyası seç.");
   const { blob, en, boy } = await gorselKucult(dosya, tur === "kapak" ? 2000 : 1600);
   const form = new FormData();

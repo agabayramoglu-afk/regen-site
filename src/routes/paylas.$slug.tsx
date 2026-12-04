@@ -22,6 +22,7 @@ import {
 } from "@/components/regen/paylasim";
 import { SayfaBasligi } from "@/components/regen/site";
 import { TahtaSvg } from "@/components/regen/tahta-svg";
+import { formaCoz } from "@/components/regen/forma-ogeler";
 
 const arama = z.object({ yeni: z.coerce.number().optional() });
 
@@ -71,7 +72,13 @@ function Paylas() {
 
   // Biçim ilk açıldığında sayfaları yazıdan oluştur.
   useEffect(() => {
-    if (!setler[bicim]) setSetler((s) => ({ ...s, [bicim]: slaytlariOlustur(bilgi, bicim) }));
+    if (!setler[bicim]) {
+      const liste = slaytlariOlustur(bilgi, bicim);
+      // Forma yazısında kapak, formanın görseliyle başlar.
+      const fg = formaCoz(yazi.forma)?.gorsel;
+      if (fg && liste[0]) liste[0] = { ...liste[0], gorsel: `/gorsel/${fg}` };
+      setSetler((s) => ({ ...s, [bicim]: liste }));
+    }
   }, [bicim, setler, bilgi]);
 
   const hazirla = async (liste: Slayt[]) => {

@@ -6,6 +6,7 @@ import { cikisYap, type YaziKart } from "@/lib/regen/api.functions";
 import type { Tahta } from "@/lib/regen/board";
 import { govdeAyristir, tarihYaz } from "@/lib/regen/metin";
 import { terimleriIsaretle, type MetinParcasi, type Terim } from "@/lib/regen/sozluk";
+import { formaCoz, FormaPuanRozeti } from "./forma-ogeler";
 import type { Uye } from "@/lib/regen/auth.server";
 import { TahtaSvg } from "./tahta-svg";
 import { FormaAvatar } from "./profil-ogeler";
@@ -158,6 +159,7 @@ function tahtaCoz(s: string | null): Tahta | null {
 
 export function YaziKarti({ y, buyuk = false }: { y: YaziKart; buyuk?: boolean }) {
   const tahta = tahtaCoz(y.board_data);
+  const forma = formaCoz(y.forma);
   return (
     <article className="group h-full">
       <Link
@@ -165,7 +167,14 @@ export function YaziKarti({ y, buyuk = false }: { y: YaziKart; buyuk?: boolean }
         params={{ slug: y.slug }}
         className="regen-cam flex h-full flex-col overflow-hidden rounded-3xl text-yazi transition-transform duration-300 hover:-translate-y-1 motion-reduce:transition-none"
       >
-        {tahta ? (
+        {forma?.gorsel ? (
+          <div className={`relative flex items-center justify-center border-b border-white/10 bg-gece p-4 ${buyuk ? "h-80" : "h-60"}`}>
+            <img src={`/gorsel/${forma.gorsel}`} alt="" loading="lazy" className="h-full w-auto max-w-full object-contain" />
+            <span className="absolute right-3 top-3">
+              <FormaPuanRozeti ort={y.forma_ort} sayi={y.forma_sayi} />
+            </span>
+          </div>
+        ) : tahta ? (
           <div className="pointer-events-none border-b border-white/10">
             <TahtaSvg tahta={tahta} baslik={`${y.title} çizimi`} />
           </div>

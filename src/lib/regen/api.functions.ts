@@ -54,6 +54,9 @@ export type YaziKart = {
   begeni: number;
   yorum: number;
   board_data: string | null;
+  forma: string | null;
+  forma_ort: number | null;
+  forma_sayi: number;
 };
 
 export type Yorum = { id: string; body: string; created_at: string; author: string; author_handle: string | null; user_id: string };
@@ -63,7 +66,9 @@ const KART_SQL = `
          t.title AS topic_title, t.slug AS topic_slug, t.kind AS topic_kind, u.name AS author, u.handle AS author_handle,
          (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS begeni,
          (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS yorum,
-         b.data AS board_data
+         b.data AS board_data, p.forma,
+         (SELECT AVG(f.puan) FROM forma_puanlari f WHERE f.post_id = p.id) AS forma_ort,
+         (SELECT COUNT(*) FROM forma_puanlari f WHERE f.post_id = p.id) AS forma_sayi
   FROM posts p
   JOIN topics t ON t.id = p.topic_id
   JOIN users u ON u.id = p.user_id
@@ -189,12 +194,14 @@ export const yaziGetir = createServerFn({ method: "GET" })
     } catch {
       karar = null;
     }
+    const formaPuan = yazi.forma ? await formaPuanBilgisi(yazi.id, uye?.id ?? null) : null;
     const kararSonucu = karar ? await kararSonuclari(yazi.id, karar, (await ziyaretciKimligi(false)) ?? null) : null;
     return {
       yazi: { ...yazi, karar: undefined },
       karar,
       kararSonucu: kararSonucu?.benim ? kararSonucu : null,
       oyuncu,
+      formaPuan,
       yorumlar: yorumlar.results,
       begendim,
       benim,
@@ -202,6 +209,49 @@ export const yaziGetir = createServerFn({ method: "GET" })
       girisli: !!uye,
       uyeId: uye?.id ?? null,
     };
+  });
+
+export const FORMA_TURLERI = ["ic", "deplasman", "ucuncu", "kaleci", "ozel"] as const;
+export type FormaBilgisi = {
+  takim: string;
+  sezon: string;
+  tur: (typeof FORMA_TURLERI)[number];
+  marka: string;
+  gorsel: string | null;
+  puan: number | null;
+};
+
+async function formaPuanBilgisi(postId: string, userId: string | null) {
+  const r = await db().prepare("SELECT user_id, puan FROM forma_puanlari WHERE post_id = ?").bind(postId).all<{ user_id: string; puan: number }>();
+  const dagilim = Array.from({ length: 10 }, (_, i) => r.results.filter((x) => x.puan === i + 1).length);
+  const toplam = r.results.reduce((a, b) => a + b.puan, 0);
+  return {
+    ortalama: r.results.length ? toplam / r.results.length : null,
+    sayi: r.results.length,
+    dagilim,
+    benim: userId ? (r.results.find((x) => x.user_id === userId)?.puan ?? null) : null,
+  };
+}
+
+export const formaPuanla = createServerFn({ method: "POST" })
+  .validator(z.object({ postId: z.string().max(40), puan: z.number().int().min(1).max(10).nullable() }))
+  .handler(async ({ data }) => {
+    const uye = await uyeGerekli();
+    const p = await db().prepare("SELECT forma, user_id, status FROM posts WHERE id = ?").bind(data.postId).first<{ forma: string | null; user_id: string; status: string }>();
+    if (!p?.forma) throw new Error("Bu yazıda puanlanacak forma yok.");
+    if (p.user_id === uye.id) throw new Error("Kendi formana puanını yazarken verdin; okur puanları başkalarının.");
+    if (data.puan === null) {
+      await db().prepare("DELETE FROM forma_puanlari WHERE post_id = ? AND user_id = ?").bind(data.postId, uye.id).run();
+    } else {
+      await db()
+        .prepare(
+          `INSERT INTO forma_puanlari (post_id, user_id, puan) VALUES (?, ?, ?)
+           ON CONFLICT(post_id, user_id) DO UPDATE SET puan = excluded.puan, created_at = datetime('now')`,
+        )
+        .bind(data.postId, uye.id, data.puan)
+        .run();
+    }
+    return formaPuanBilgisi(data.postId, uye.id);
   });
 
 export type KararAni = { soru: string; sure: 2 | 3 | 5; cevap: [number, number] | null; aciklama: string };
@@ -277,11 +327,26 @@ export const yaziGonder = createServerFn({ method: "POST" })
         })
         .nullable()
         .optional(),
+      forma: z
+        .object({
+          takim: z.string().trim().min(2, "Formanın takımını yaz.").max(60),
+          sezon: z.string().trim().max(20),
+          tur: z.enum(FORMA_TURLERI),
+          marka: z.string().trim().max(40),
+          gorsel: z.string().regex(/^[a-f0-9]{8,40}$/).nullable(),
+          puan: z.number().int().min(1).max(10).nullable(),
+        })
+        .nullable()
+        .optional(),
     }),
   )
   .handler(async ({ data }) => {
     const uye = await uyeGerekli();
     const d = db();
+    if (data.forma?.gorsel) {
+      const g = await d.prepare("SELECT user_id FROM gorseller WHERE id = ?").bind(data.forma.gorsel).first<{ user_id: string }>();
+      if (!g || g.user_id !== uye.id) throw new Error("Forma görseli bulunamadı; yeniden yükle.");
+    }
     if (data.karar && !data.boardId) throw new Error("Karar anı için yazıya bir çizim eklemelisin.");
     if (data.oyuncuId) {
       const o = await d.prepare("SELECT 1 FROM oyuncular WHERE id = ?").bind(data.oyuncuId).first();
@@ -298,12 +363,12 @@ export const yaziGonder = createServerFn({ method: "POST" })
     const status = yonetici ? "yayinda" : "beklemede";
     await d
       .prepare(
-        `INSERT INTO posts (id, slug, user_id, topic_id, title, excerpt, body, board_id, status, oyuncu_id, karar, published_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${yonetici ? "datetime('now')" : "NULL"})`,
+        `INSERT INTO posts (id, slug, user_id, topic_id, title, excerpt, body, board_id, status, oyuncu_id, karar, forma, published_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${yonetici ? "datetime('now')" : "NULL"})`,
       )
       .bind(
         rastgeleHex(12), slug, uye.id, konu.id, data.title, ozetCikar(data.body), data.body, data.boardId, status,
-        data.oyuncuId ?? null, data.karar ? JSON.stringify(data.karar) : null,
+        data.oyuncuId ?? null, data.karar ? JSON.stringify(data.karar) : null, data.forma ? JSON.stringify(data.forma) : null,
       )
       .run();
     return { slug, status };

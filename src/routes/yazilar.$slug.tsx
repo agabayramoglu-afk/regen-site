@@ -6,6 +6,7 @@ import { KonuEtiketi, YaziGovdesi } from "@/components/regen/site";
 import { TahtaIzleyici } from "@/components/regen/tahta-izleyici";
 import { KararAniKutusu } from "@/components/regen/karar-ani";
 import { OyuncuMiniKart } from "@/components/regen/oyuncu-ogeler";
+import { formaCoz, FormaKutusu } from "@/components/regen/forma-ogeler";
 import type { Tahta } from "@/lib/regen/board";
 import { okumaSuresi, tarihYaz } from "@/lib/regen/metin";
 
@@ -36,7 +37,8 @@ const DURUM_ADI: Record<string, string> = {
 
 function YaziSayfasi() {
   const veri = Route.useLoaderData();
-  const { yazi, yorumlar, girisli, yonetici, uyeId, benim, karar, kararSonucu, oyuncu } = veri;
+  const { yazi, yorumlar, girisli, yonetici, uyeId, benim, karar, kararSonucu, oyuncu, formaPuan } = veri;
+  const forma = formaCoz(yazi.forma);
   const router = useRouter();
   const [begeni, setBegeni] = useState({ begendim: veri.begendim, sayi: yazi.begeni });
   const [yorum, setYorum] = useState("");
@@ -129,6 +131,12 @@ function YaziSayfasi() {
             </button>
           </div>
         </header>
+
+        {forma && formaPuan ? (
+          <div className="mx-auto mb-10 max-w-5xl px-4 sm:px-6">
+            <FormaKutusu postId={yazi.id} forma={forma} ilk={formaPuan} girisli={girisli} benim={benim} />
+          </div>
+        ) : null}
 
         {tahta && karar ? (
           <div className="mx-auto max-w-5xl px-4 sm:px-6">

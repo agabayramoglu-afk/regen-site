@@ -20,7 +20,8 @@ export const Route = createFileRoute("/api/gorsel")({
         if (!(dosya instanceof File)) return hata("Dosya bulunamadı.", 400);
         if (!IZINLI.includes(dosya.type)) return hata("Yalnızca JPEG, PNG ya da WebP yüklenebilir.", 415);
         if (dosya.size > MAKS_BOYUT) return hata("Görsel çok büyük.", 413);
-        const tur = form.get("tur") === "kapak" ? "kapak" : "cizim";
+        const istenen = form.get("tur");
+        const tur = istenen === "kapak" || istenen === "forma" ? istenen : "cizim";
         const en = Math.max(1, Math.min(10000, Number(form.get("en")) || 1));
         const boy = Math.max(1, Math.min(10000, Number(form.get("boy")) || 1));
         const sayi = await db().prepare("SELECT COUNT(*) AS n FROM gorseller WHERE user_id = ?").bind(uye.id).first<{ n: number }>();
