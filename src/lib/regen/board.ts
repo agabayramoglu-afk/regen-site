@@ -79,7 +79,15 @@ export type Tahta = {
   isaretler: Isaret[];
   gorunum?: Gorunum;
   arkaplan?: Arkaplan | null;
+  /** Otomatik analiz katmanları: ofsayt çizgisi, pas açıları, alan hakimiyeti. */
+  katmanlar?: Katmanlar;
+  /** Hareketli taktik: ilk kare tahtanın kendisi, buradakiler sonraki kareler. */
+  kareler?: Kare[];
 };
+
+export type Katmanlar = { ofsayt?: boolean; pas?: boolean; alan?: boolean };
+export type Kare = { oyuncular: Oyuncu[]; top: { x: number; y: number } | null; isaretler: Isaret[] };
+export const MAKS_KARE = 12;
 
 /**
  * Tahtanın çizim geometrisi. Oyuncu ve işaret koordinatları her zaman "saha birimi"dir
@@ -262,26 +270,11 @@ const sayi = (v: unknown, min: number, max: number) =>
 const metin = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
 
 // Dışarıdan gelen veriyi güvenli bir Tahta'ya dönüştürür (sunucuda kayıttan önce).
-export function tahtaTemizle(girdi: unknown): Tahta | null {
-  if (!girdi || typeof girdi !== "object") return null;
-  const g = girdi as Record<string, unknown>;
-  const tur: TahtaTur = g.tur === "taktik" ? "taktik" : "dizilis";
+function kareTemizle(g: Record<string, unknown>, ymax: number): Kare {
   const oyuncular = Array.isArray(g.oyuncular) ? g.oyuncular.slice(0, 30) : [];
   const isaretler = Array.isArray(g.isaretler) ? g.isaretler.slice(0, 80) : [];
   const top = g.top && typeof g.top === "object" ? (g.top as Record<string, unknown>) : null;
-  const ak = g.arkaplan && typeof g.arkaplan === "object" ? (g.arkaplan as Record<string, unknown>) : null;
-  const arkaplan =
-    ak && typeof ak.id === "string" && /^[a-f0-9]{8,40}$/.test(ak.id)
-      ? { id: ak.id, en: sayi(ak.en, 1, 10000), boy: sayi(ak.boy, 1, 10000) }
-      : null;
-  const ymax = arkaplan ? (arkaplan.boy / arkaplan.en) * SAHA_EN : SAHA_BOY;
   return {
-    v: 1,
-    tur,
-    dizilis: metin(g.dizilis, 12) || "4-3-3",
-    rakipDizilis: typeof g.rakipDizilis === "string" ? metin(g.rakipDizilis, 12) : null,
-    gorunum: GORUNUMLER.includes(g.gorunum as Gorunum) ? (g.gorunum as Gorunum) : "tam",
-    arkaplan,
     oyuncular: oyuncular.map((o, i) => {
       const r = (o ?? {}) as Record<string, unknown>;
       const takim = TAKIMLAR.includes(r.takim as Takim) ? (r.takim as Takim) : "biz";
@@ -315,4 +308,88 @@ export function tahtaTemizle(girdi: unknown): Tahta | null {
       })
       .filter((m): m is Isaret => m !== null),
   };
+}
+
+export function tahtaTemizle(girdi: unknown): Tahta | null {
+  if (!girdi || typeof girdi !== "object") return null;
+  const g = girdi as Record<string, unknown>;
+  const tur: TahtaTur = g.tur === "taktik" ? "taktik" : "dizilis";
+  const ak = g.arkaplan && typeof g.arkaplan === "object" ? (g.arkaplan as Record<string, unknown>) : null;
+  const arkaplan =
+    ak && typeof ak.id === "string" && /^[a-f0-9]{8,40}$/.test(ak.id)
+      ? { id: ak.id, en: sayi(ak.en, 1, 10000), boy: sayi(ak.boy, 1, 10000) }
+      : null;
+  const ymax = arkaplan ? (arkaplan.boy / arkaplan.en) * SAHA_EN : SAHA_BOY;
+  const k = (g.katmanlar && typeof g.katmanlar === "object" ? g.katmanlar : {}) as Record<string, unknown>;
+  const katmanlar: Katmanlar = {};
+  if (k.ofsayt === true) katmanlar.ofsayt = true;
+  if (k.pas === true) katmanlar.pas = true;
+  if (k.alan === true) katmanlar.alan = true;
+  const kareler = Array.isArray(g.kareler)
+    ? g.kareler.slice(0, MAKS_KARE - 1).filter((x): x is Record<string, unknown> => !!x && typeof x === "object").map((x) => kareTemizle(x, ymax))
+    : [];
+  return {
+    v: 1,
+    tur,
+    dizilis: metin(g.dizilis, 12) || "4-3-3",
+    rakipDizilis: typeof g.rakipDizilis === "string" ? metin(g.rakipDizilis, 12) : null,
+    gorunum: GORUNUMLER.includes(g.gorunum as Gorunum) ? (g.gorunum as Gorunum) : "tam",
+    arkaplan,
+    ...kareTemizle(g, ymax),
+    ...(Object.keys(katmanlar).length ? { katmanlar } : {}),
+    ...(kareler.length ? { kareler } : {}),
+  };
+}
+
+/* ---------- Hareketli taktik (kareler) ---------- */
+
+export function tumKareler(t: Tahta): Kare[] {
+  return [{ oyuncular: t.oyuncular, top: t.top, isaretler: t.isaretler }, ...(t.kareler ?? [])];
+}
+
+/** Düzenlenen karenin tahta olarak görünümü (0 = ilk kare). */
+export function kareGoster(t: Tahta, k: number): Tahta {
+  const kare = k > 0 ? t.kareler?.[k - 1] : undefined;
+  return kare ? { ...t, ...kare } : t;
+}
+
+/** Görünümde yapılan değişikliği ilgili kareye yazar; diğer kareler korunur. */
+export function kareYaz(t: Tahta, k: number, v: Tahta): Tahta {
+  if (k <= 0 || !t.kareler?.[k - 1]) return v;
+  return {
+    ...v,
+    oyuncular: t.oyuncular,
+    top: t.top,
+    isaretler: t.isaretler,
+    kareler: t.kareler.map((x, i) => (i === k - 1 ? { oyuncular: v.oyuncular, top: v.top, isaretler: v.isaretler } : x)),
+  };
+}
+
+export const KARE_BEKLE = 0.7;
+export const KARE_GECIS = 1.2;
+
+export function animasyonSuresi(t: Tahta) {
+  const n = tumKareler(t).length;
+  return n <= 1 ? 0 : (n - 1) * (KARE_BEKLE + KARE_GECIS) + KARE_BEKLE;
+}
+
+const yumusat = (x: number) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
+
+/** Verilen andaki ara görüntü: oyuncular ve top bir sonraki kareye doğru kayar. */
+export function araKare(t: Tahta, zaman: number): { tahta: Tahta; kare: number } {
+  const k = tumKareler(t);
+  const adim = KARE_BEKLE + KARE_GECIS;
+  const i = Math.min(k.length - 1, Math.floor(zaman / adim));
+  const yerel = zaman - i * adim;
+  const a = k[i];
+  const b = k[i + 1];
+  if (!b || yerel <= KARE_BEKLE) return { tahta: { ...t, ...a, kareler: undefined }, kare: i };
+  const r = yumusat(Math.min(1, (yerel - KARE_BEKLE) / KARE_GECIS));
+  const sonraki = new Map(b.oyuncular.map((o) => [o.id, o]));
+  const oyuncular = a.oyuncular.map((o) => {
+    const h = sonraki.get(o.id);
+    return h ? { ...o, x: o.x + (h.x - o.x) * r, y: o.y + (h.y - o.y) * r } : o;
+  });
+  const top = a.top && b.top ? { x: a.top.x + (b.top.x - a.top.x) * r, y: a.top.y + (b.top.y - a.top.y) * r } : r < 0.5 ? a.top : b.top;
+  return { tahta: { ...t, oyuncular, top, isaretler: a.isaretler, kareler: undefined }, kare: i };
 }

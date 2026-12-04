@@ -1,7 +1,8 @@
 // Karakalem saha ve Regen vurgu dili. Hem düzenleyici hem salt-okunur görünüm kullanır.
-import type { PointerEvent as RPointerEvent, Ref } from "react";
+import type { PointerEvent as RPointerEvent, ReactNode, Ref } from "react";
 
-import { EGRI_TURLERI, egriNoktalari, geometri, VARSAYILAN_EGRI, type Geometri, type Isaret, type Oyuncu, type Tahta } from "@/lib/regen/board";
+import { EGRI_TURLERI, egriNoktalari, geometri, VARSAYILAN_EGRI, type Geometri, type Isaret, type Katmanlar, type Oyuncu, type Tahta } from "@/lib/regen/board";
+import { alanHakimiyeti, ofsaytCizgisi, pasAcilari } from "@/lib/regen/analiz";
 
 export const RENK = {
   turuncu: "#F94B02",
@@ -34,6 +35,10 @@ type Props = {
   tutamaklar?: boolean;
   seciliIsaret?: string | null;
   onTutamakDown?: (id: string, e: RPointerEvent<SVGGElement>) => void;
+  /** SVG'nin en üstüne çizilecek ek öğeler (koordinatlar SVG biriminde). */
+  cocuklar?: (g: Geometri) => ReactNode;
+  /** Kayıttaki katmanların yerine kullanılacak katmanlar (izleyicinin açıp kapattığı). */
+  katmanlar?: Katmanlar;
   /** Arka plan görselinin adresini değiştirmek için (ör. dışa aktarmada gömülü veri). */
   gorselAdresi?: string;
 };
@@ -230,9 +235,71 @@ function SahaZemini({ g }: { g: Geometri }) {
   return g.dikey ? <g transform="translate(0,1050) rotate(-90)">{ic}</g> : <g>{ic}</g>;
 }
 
+function AlanKatmani({ tahta, g }: { tahta: Tahta; g: Geometri }) {
+  const a = alanHakimiyeti(tahta);
+  if (!a) return null;
+  return (
+    <g aria-hidden="true" data-katman="alan">
+      {a.hucreler.map((h) => (
+        <polygon
+          key={h.id}
+          points={h.poly.map(([x, y]) => g.P(x, y).join(",")).join(" ")}
+          fill={h.biz ? "rgba(246,243,234,0.24)" : "rgba(5,4,4,0.32)"}
+          stroke="rgba(246,243,234,0.4)"
+          strokeWidth={1.5}
+        />
+      ))}
+    </g>
+  );
+}
+
+function PasKatmani({ tahta, g }: { tahta: Tahta; g: Geometri }) {
+  const p = pasAcilari(tahta);
+  if (!p) return null;
+  const [ax, ay] = g.P(p.tasiyici.x, p.tasiyici.y);
+  return (
+    <g aria-hidden="true" data-katman="pas">
+      {p.hatlar.map((h) => {
+        const [bx, by] = g.P(h.hedef.x, h.hedef.y);
+        return h.acik ? (
+          <line key={h.hedef.id} x1={ax} y1={ay} x2={bx} y2={by} stroke={RENK.tebesir} strokeWidth={3} strokeOpacity={0.9} strokeLinecap="round" />
+        ) : (
+          <line key={h.hedef.id} x1={ax} y1={ay} x2={bx} y2={by} stroke={RENK.murekkep} strokeWidth={2.5} strokeOpacity={0.55} strokeDasharray="4 8" strokeLinecap="round" />
+        );
+      })}
+    </g>
+  );
+}
+
+function OfsaytKatmani({ tahta, g }: { tahta: Tahta; g: Geometri }) {
+  const o = ofsaytCizgisi(tahta);
+  if (!o) return null;
+  const [x1, y1] = g.P(o.x, 0);
+  const [x2, y2] = g.P(o.x, 68);
+  const [lx, ly] = g.P(o.x, 2.2);
+  return (
+    <g aria-hidden="true" data-katman="ofsayt">
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={RENK.tebesir} strokeWidth={3} strokeDasharray="14 9" />
+      <g transform={`translate(${lx},${ly})`}>
+        <rect x={-58} y={-15} width={116} height={30} rx={15} fill={RENK.murekkep} opacity={0.85} />
+        <text textAnchor="middle" dominantBaseline="central" fill={RENK.tebesir} fontSize={15} fontWeight={800} fontFamily="Montserrat, sans-serif">
+          ofsayt çizgisi
+        </text>
+      </g>
+      {tahta.oyuncular
+        .filter((x) => o.ofsaytta.includes(x.id))
+        .map((x) => {
+          const [cx, cy] = g.P(x.x, x.y);
+          return <circle key={x.id} cx={cx} cy={cy} r={25} fill="none" stroke={RENK.tebesir} strokeWidth={3} strokeDasharray="5 5" />;
+        })}
+    </g>
+  );
+}
+
 export function TahtaSvg(p: Props) {
   const { tahta } = p;
   const g = geometri(tahta);
+  const kat = g.metrik ? (p.katmanlar ?? tahta.katmanlar ?? {}) : {};
   const ak = tahta.arkaplan;
   return (
     <svg
@@ -264,6 +331,7 @@ export function TahtaSvg(p: Props) {
       ) : (
         <SahaZemini g={g} />
       )}
+      {kat.alan ? <AlanKatmani tahta={tahta} g={g} /> : null}
       {tahta.isaretler.filter((m) => m.tur === "boya").map((m) => (
         <IsaretCiz key={m.id} m={m} g={g} onDown={p.onIsaretDown} />
       ))}
@@ -275,6 +343,8 @@ export function TahtaSvg(p: Props) {
         .map((m) => (
           <IsaretCiz key={m.id} m={m} g={g} onDown={p.onIsaretDown} />
         ))}
+      {kat.pas ? <PasKatmani tahta={tahta} g={g} /> : null}
+      {kat.ofsayt ? <OfsaytKatmani tahta={tahta} g={g} /> : null}
       {tahta.oyuncular.map((o) => (
         <OyuncuPul key={o.id} o={o} g={g} secili={p.secili === o.id} onDown={p.onOyuncuDown} />
       ))}
@@ -313,6 +383,7 @@ export function TahtaSvg(p: Props) {
           <IsaretCiz m={p.taslak} g={g} />
         </g>
       ) : null}
+      {p.cocuklar ? p.cocuklar(g) : null}
     </svg>
   );
 }

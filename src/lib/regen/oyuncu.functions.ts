@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { aktifUye, db, rastgeleHex, uyeGerekli } from "./auth.server";
+import { benzerleriBul } from "./oyuncu.server";
 import {
   AYAKLAR,
   istatTemizle,
@@ -211,8 +212,18 @@ export const oyuncuGetir = createServerFn({ method: "GET" })
         sayilar[k] = degerler.length;
       }
     }
+    const yazilar = await d
+      .prepare(
+        `SELECT p.slug, p.title, p.excerpt, u.name AS author FROM posts p JOIN users u ON u.id = p.user_id
+         WHERE p.oyuncu_id = ? AND p.status = 'yayinda' ORDER BY p.published_at DESC LIMIT 12`,
+      )
+      .bind(o.id)
+      .all<{ slug: string; title: string; excerpt: string; author: string }>();
+    const benzerler = raporlar.length ? await benzerleriBul(o.id) : [];
     return {
       oyuncu: o,
+      yazilar: yazilar.results,
+      benzerler: benzerler.map((b) => ({ slug: b.oyuncu.slug, ad: b.oyuncu.ad, takim: b.oyuncu.takim, mevki: b.oyuncu.mevki, genel: b.oyuncu.genel, benzerlik: b.benzerlik })),
       raporlar,
       topluluk,
       sayilar,

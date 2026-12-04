@@ -12,12 +12,14 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as YonetimRouteImport } from './routes/yonetim'
 import { Route as YazRouteImport } from './routes/yaz'
 import { Route as TahtaRouteImport } from './routes/tahta'
+import { Route as SozlukRouteImport } from './routes/sozluk'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as ProfilRouteImport } from './routes/profil'
 import { Route as OyuncularRouteImport } from './routes/oyuncular'
 import { Route as KonularRouteImport } from './routes/konular'
 import { Route as KayitRouteImport } from './routes/kayit'
+import { Route as KarsilastirRouteImport } from './routes/karsilastir'
 import { Route as GirisRouteImport } from './routes/giris'
 import { Route as DizilisRouteImport } from './routes/dizilis'
 import { Route as AyarlarRouteImport } from './routes/ayarlar'
@@ -50,6 +52,11 @@ const TahtaRoute = TahtaRouteImport.update({
   path: '/tahta',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SozlukRoute = SozlukRouteImport.update({
+  id: '/sozluk',
+  path: '/sozluk',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
@@ -78,6 +85,11 @@ const KonularRoute = KonularRouteImport.update({
 const KayitRoute = KayitRouteImport.update({
   id: '/kayit',
   path: '/kayit',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KarsilastirRoute = KarsilastirRouteImport.update({
+  id: '/karsilastir',
+  path: '/karsilastir',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GirisRoute = GirisRouteImport.update({
@@ -166,12 +178,14 @@ export interface FileRoutesByFullPath {
   '/ayarlar': typeof AyarlarRoute
   '/dizilis': typeof DizilisRoute
   '/giris': typeof GirisRoute
+  '/karsilastir': typeof KarsilastirRoute
   '/kayit': typeof KayitRoute
   '/konular': typeof KonularRoute
   '/oyuncular': typeof OyuncularRoute
   '/profil': typeof ProfilRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/sozluk': typeof SozlukRoute
   '/tahta': typeof TahtaRoute
   '/yaz': typeof YazRoute
   '/yonetim': typeof YonetimRoute
@@ -193,12 +207,14 @@ export interface FileRoutesByTo {
   '/ayarlar': typeof AyarlarRoute
   '/dizilis': typeof DizilisRoute
   '/giris': typeof GirisRoute
+  '/karsilastir': typeof KarsilastirRoute
   '/kayit': typeof KayitRoute
   '/konular': typeof KonularRoute
   '/oyuncular': typeof OyuncularRoute
   '/profil': typeof ProfilRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/sozluk': typeof SozlukRoute
   '/tahta': typeof TahtaRoute
   '/yaz': typeof YazRoute
   '/yonetim': typeof YonetimRoute
@@ -221,12 +237,14 @@ export interface FileRoutesById {
   '/ayarlar': typeof AyarlarRoute
   '/dizilis': typeof DizilisRoute
   '/giris': typeof GirisRoute
+  '/karsilastir': typeof KarsilastirRoute
   '/kayit': typeof KayitRoute
   '/konular': typeof KonularRoute
   '/oyuncular': typeof OyuncularRoute
   '/profil': typeof ProfilRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/sozluk': typeof SozlukRoute
   '/tahta': typeof TahtaRoute
   '/yaz': typeof YazRoute
   '/yonetim': typeof YonetimRoute
@@ -250,12 +268,14 @@ export interface FileRouteTypes {
     | '/ayarlar'
     | '/dizilis'
     | '/giris'
+    | '/karsilastir'
     | '/kayit'
     | '/konular'
     | '/oyuncular'
     | '/profil'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/sozluk'
     | '/tahta'
     | '/yaz'
     | '/yonetim'
@@ -277,12 +297,14 @@ export interface FileRouteTypes {
     | '/ayarlar'
     | '/dizilis'
     | '/giris'
+    | '/karsilastir'
     | '/kayit'
     | '/konular'
     | '/oyuncular'
     | '/profil'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/sozluk'
     | '/tahta'
     | '/yaz'
     | '/yonetim'
@@ -304,12 +326,14 @@ export interface FileRouteTypes {
     | '/ayarlar'
     | '/dizilis'
     | '/giris'
+    | '/karsilastir'
     | '/kayit'
     | '/konular'
     | '/oyuncular'
     | '/profil'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/sozluk'
     | '/tahta'
     | '/yaz'
     | '/yonetim'
@@ -332,12 +356,14 @@ export interface RootRouteChildren {
   AyarlarRoute: typeof AyarlarRoute
   DizilisRoute: typeof DizilisRoute
   GirisRoute: typeof GirisRoute
+  KarsilastirRoute: typeof KarsilastirRoute
   KayitRoute: typeof KayitRoute
   KonularRoute: typeof KonularRoute
   OyuncularRoute: typeof OyuncularRoute
   ProfilRoute: typeof ProfilRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  SozlukRoute: typeof SozlukRoute
   TahtaRoute: typeof TahtaRoute
   YazRoute: typeof YazRoute
   YonetimRoute: typeof YonetimRoute
@@ -376,6 +402,13 @@ declare module '@tanstack/react-router' {
       path: '/tahta'
       fullPath: '/tahta'
       preLoaderRoute: typeof TahtaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sozluk': {
+      id: '/sozluk'
+      path: '/sozluk'
+      fullPath: '/sozluk'
+      preLoaderRoute: typeof SozlukRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sitemap.xml': {
@@ -418,6 +451,13 @@ declare module '@tanstack/react-router' {
       path: '/kayit'
       fullPath: '/kayit'
       preLoaderRoute: typeof KayitRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/karsilastir': {
+      id: '/karsilastir'
+      path: '/karsilastir'
+      fullPath: '/karsilastir'
+      preLoaderRoute: typeof KarsilastirRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/giris': {
@@ -540,12 +580,14 @@ const rootRouteChildren: RootRouteChildren = {
   AyarlarRoute: AyarlarRoute,
   DizilisRoute: DizilisRoute,
   GirisRoute: GirisRoute,
+  KarsilastirRoute: KarsilastirRoute,
   KayitRoute: KayitRoute,
   KonularRoute: KonularRoute,
   OyuncularRoute: OyuncularRoute,
   ProfilRoute: ProfilRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  SozlukRoute: SozlukRoute,
   TahtaRoute: TahtaRoute,
   YazRoute: YazRoute,
   YonetimRoute: YonetimRoute,

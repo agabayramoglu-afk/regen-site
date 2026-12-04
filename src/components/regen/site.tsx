@@ -5,6 +5,7 @@ import { useState } from "react";
 import { cikisYap, type YaziKart } from "@/lib/regen/api.functions";
 import type { Tahta } from "@/lib/regen/board";
 import { govdeAyristir, tarihYaz } from "@/lib/regen/metin";
+import { terimleriIsaretle, type MetinParcasi, type Terim } from "@/lib/regen/sozluk";
 import type { Uye } from "@/lib/regen/auth.server";
 import { TahtaSvg } from "./tahta-svg";
 import { FormaAvatar } from "./profil-ogeler";
@@ -125,6 +126,7 @@ export function Altbilgi() {
           <Link to="/dizilis" className="hover:text-white">Diziliş kur</Link>
           <Link to="/tahta" className="hover:text-white">Taktik tahta</Link>
           <Link to="/oyuncular" className="hover:text-white">Oyuncu analizi</Link>
+          <Link to="/sozluk" className="hover:text-white">Sözlük</Link>
           <Link to="/meydan" className="hover:text-white">Meydan okuması</Link>
         </nav>
         <p className="mt-4 text-sm text-white/45">© Regen</p>
@@ -185,8 +187,50 @@ export function YaziKarti({ y, buyuk = false }: { y: YaziKart; buyuk?: boolean }
   );
 }
 
+function TerimBaloncugu({ terim, metin }: { terim: Terim; metin: string }) {
+  const [acik, setAcik] = useState(false);
+  const id = `terim-${terim.id}`;
+  return (
+    <span className="relative inline" onMouseEnter={() => setAcik(true)} onMouseLeave={() => setAcik(false)}>
+      <button
+        type="button"
+        aria-expanded={acik}
+        aria-controls={id}
+        onClick={() => setAcik((a) => !a)}
+        onBlur={() => setAcik(false)}
+        onKeyDown={(e) => e.key === "Escape" && setAcik(false)}
+        className="cursor-help text-inherit underline decoration-turuncu-acik decoration-dotted decoration-2 underline-offset-[5px]"
+      >
+        {metin}
+      </button>
+      {acik ? (
+        <span
+          id={id}
+          role="tooltip"
+          className="absolute left-0 top-full z-30 mt-2 block w-[min(320px,80vw)] rounded-2xl border border-white/15 bg-yuzey2 p-4 text-left text-sm font-normal leading-relaxed text-white/90 shadow-2xl"
+        >
+          <span className="mb-1 flex items-center justify-between gap-3">
+            <span className="font-extrabold text-yazi">{terim.ad}</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-turuncu-acik">{terim.tur}</span>
+          </span>
+          {terim.aciklama}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function IsaretliMetin({ parcalar }: { parcalar: MetinParcasi[] }) {
+  return (
+    <>
+      {parcalar.map((p, i) => (typeof p === "string" ? p : <TerimBaloncugu key={i} terim={p.terim} metin={p.metin} />))}
+    </>
+  );
+}
+
 export function YaziGovdesi({ govde }: { govde: string }) {
   const parcalar = govdeAyristir(govde);
+  const kullanilan = new Set<string>();
   return (
     <div className="flex flex-col gap-6 text-[19px] leading-[1.8] text-white/90">
       {parcalar.map((p, i) =>
@@ -198,7 +242,9 @@ export function YaziGovdesi({ govde }: { govde: string }) {
             <span aria-hidden="true" className="regen-karalama mx-auto mt-2" />
           </blockquote>
         ) : (
-          <p key={i}>{p.metin}</p>
+          <p key={i}>
+            <IsaretliMetin parcalar={terimleriIsaretle(p.metin, kullanilan)} />
+          </p>
         ),
       )}
     </div>

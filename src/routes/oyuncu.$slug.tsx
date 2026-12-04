@@ -112,7 +112,7 @@ function BilgiDuzenle({ o, kapat }: { o: { id: string; ad: string; takim: string
 
 function OyuncuSayfasi() {
   const v = Route.useLoaderData();
-  const { oyuncu: o, raporlar, topluluk, sayilar, genel, mevcut, potansiyel, benimRaporum, girisli, duzenleyebilir, yonetici, uyeId } = v;
+  const { oyuncu: o, raporlar, topluluk, sayilar, genel, mevcut, potansiyel, benimRaporum, girisli, duzenleyebilir, yonetici, uyeId, yazilar, benzerler } = v;
   const router = useRouter();
   const navigate = useNavigate();
   const [duzenle, setDuzenle] = useState(false);
@@ -185,7 +185,7 @@ function OyuncuSayfasi() {
             <button type="button" disabled={kartBekle} onClick={() => kart("story")} className="min-h-12 rounded-full border-2 border-white/25 px-5 font-extrabold hover:border-white/60 disabled:opacity-50">Story olarak indir</button>
           </>
         ) : null}
-        <Link to="/yaz" className="inline-flex min-h-12 items-center rounded-full px-4 font-bold text-turuncu-acik hover:underline">Bu oyuncu hakkında yazı yaz</Link>
+        <Link to="/yaz" search={{ oyuncu: o.id }} className="inline-flex min-h-12 items-center rounded-full px-4 font-bold text-turuncu-acik hover:underline">Bu oyuncu hakkında yazı yaz</Link>
         {duzenleyebilir ? (
           <button type="button" onClick={() => setDuzenle((d) => !d)} className="min-h-12 px-3 text-sm font-bold text-soluk hover:text-white">Bilgileri düzenle</button>
         ) : null}
@@ -204,6 +204,41 @@ function OyuncuSayfasi() {
         ) : null}
       </div>
       {duzenle ? <BilgiDuzenle o={o} kapat={() => setDuzenle(false)} /> : null}
+
+      {yazilar.length ? (
+        <section aria-labelledby="hakkinda" className="mt-10">
+          <h2 id="hakkinda" className="mb-4 text-2xl font-black">Hakkında yazılanlar</h2>
+          <ul className="grid gap-3 md:grid-cols-2">
+            {yazilar.map((y) => (
+              <li key={y.slug}>
+                <Link to="/yazilar/$slug" params={{ slug: y.slug }} className="regen-cam flex h-full flex-col gap-1 rounded-2xl p-5 hover:border-white/30">
+                  <span className="text-lg font-extrabold">{y.title}</span>
+                  <span className="line-clamp-2 text-sm text-soluk">{y.excerpt}</span>
+                  <span className="mt-1 text-xs font-bold text-turuncu-acik">{y.author}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {raporlar.length ? (
+        <form
+          className="mt-8 flex flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const b = new FormData(e.currentTarget).get("b");
+            if (typeof b === "string" && b.trim()) void navigate({ to: "/karsilastir", search: { a: o.slug, b: b.trim() } });
+          }}
+        >
+          <label htmlFor="karsi" className="text-sm font-bold">Başka bir oyuncuyla karşılaştır:</label>
+          <input id="karsi" name="b" list="karsi-liste" placeholder="Oyuncu adı" className="h-11 min-w-0 flex-1 rounded-full border border-white/15 bg-yuzey2 px-4 font-semibold sm:max-w-xs" />
+          <datalist id="karsi-liste">
+            {benzerler.map((b) => <option key={b.slug} value={b.slug}>{b.ad}</option>)}
+          </datalist>
+          <button type="submit" className="min-h-11 rounded-full border-2 border-white/25 px-5 text-sm font-extrabold hover:border-white/60">Karşılaştır</button>
+        </form>
+      ) : null}
 
       {raporlar.length === 0 ? (
         <p className="regen-cam mt-10 rounded-3xl p-8 text-soluk">Bu oyuncu henüz puanlanmadı. İlk scout raporunu sen yaz.</p>
@@ -235,6 +270,25 @@ function OyuncuSayfasi() {
                 {istatli.sezon ? `${istatli.sezon} sezonu, ` : ""}{istatli.author} tarafından girildi. Diğer üyelerin girdiği değerler raporlarında.
               </p>
               <IstatTablosu mevki={o.mevki} istat={istatli.istatistik} />
+            </section>
+          ) : null}
+
+          {benzerler.length ? (
+            <section aria-labelledby="benzer" className="mt-12">
+              <h2 id="benzer" className="mb-1 text-2xl font-black">Benzer profiller</h2>
+              <p className="mb-4 text-sm text-soluk">Güçlü ve zayıf yönlerinin dağılımı en çok benzeyen oyuncular (topluluk puanlarına göre).</p>
+              <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+                {benzerler.map((b) => (
+                  <li key={b.slug} className="regen-cam flex flex-col gap-2 rounded-2xl p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <Link to="/oyuncu/$slug" params={{ slug: b.slug }} className="min-w-0 truncate font-extrabold hover:text-turuncu-acik">{b.ad}</Link>
+                      <span className="text-sm font-black text-turuncu-acik">%{b.benzerlik}</span>
+                    </div>
+                    <p className="truncate text-xs text-soluk">{[b.takim, mevkiAdi(b.mevki)].filter(Boolean).join(" · ")}</p>
+                    <Link to="/karsilastir" search={{ a: o.slug, b: b.slug }} className="mt-1 text-sm font-bold text-turuncu-acik hover:underline">Karşılaştır</Link>
+                  </li>
+                ))}
+              </ul>
             </section>
           ) : null}
 

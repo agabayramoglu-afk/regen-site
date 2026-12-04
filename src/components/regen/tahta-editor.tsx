@@ -1,6 +1,6 @@
 // Etkileşimli diziliş kurucu ve taktik tahta.
 import { Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as RPointerEvent, ReactNode } from "react";
 
 import {
@@ -8,6 +8,10 @@ import {
   DIZILIS_ADLARI,
   dizilisDegistir,
   egriHesapla,
+  kareGoster,
+  kareYaz,
+  MAKS_KARE,
+  type Katmanlar,
   geometri,
   yeniId,
   type Gorunum,
@@ -18,6 +22,8 @@ import {
 } from "@/lib/regen/board";
 import { kompaktlik, RENK, TahtaSvg } from "./tahta-svg";
 import { dikeyIndir, dosyaAdi, gorselYukle, yatayIndir } from "./disa-aktar";
+import { useKareOynatici } from "./kare-oynatici";
+import { alanHakimiyeti, ofsaytCizgisi, pasAcilari } from "@/lib/regen/analiz";
 import { HAZIR_KLASORLER } from "@/lib/regen/profil";
 
 type Arac = "sec" | IsaretTur | "sil";
@@ -114,7 +120,16 @@ export function TahtaEditor({
   }) => Promise<KaydetSonuc>;
 }) {
   const taslakAnahtari = `regen-tahta-${tur}`;
-  const [tahta, setTahta] = useState<Tahta>(() => baslangic ?? bosTahta(tur));
+  const [tam, setTam] = useState<Tahta>(() => baslangic ?? bosTahta(tur));
+  const [aktifKare, setAktifKare] = useState(0);
+  const kareSayisi = 1 + (tam.kareler?.length ?? 0);
+  const aktif = Math.min(aktifKare, kareSayisi - 1);
+  const tahta = useMemo(() => kareGoster(tam, aktif), [tam, aktif]);
+  const setTahta = useCallback(
+    (x: Tahta | ((t: Tahta) => Tahta)) => setTam((t) => kareYaz(t, aktif, typeof x === "function" ? x(kareGoster(t, aktif)) : x)),
+    [aktif],
+  );
+  const oynatici = useKareOynatici(tam);
   const [gecmis, setGecmis] = useState<Tahta[]>([]);
   const [arac, setArac] = useState<Arac>("sec");
   const [secili, setSecili] = useState<string | null>(null);
@@ -147,7 +162,7 @@ export function TahtaEditor({
       const s = window.localStorage.getItem(taslakAnahtari);
       if (s) {
         const t = JSON.parse(s) as Tahta;
-        if (t && t.v === 1 && Array.isArray(t.oyuncular)) setTahta(t);
+        if (t && t.v === 1 && Array.isArray(t.oyuncular)) setTam(t);
       }
     } catch {
       /* taslak yok */
@@ -158,18 +173,18 @@ export function TahtaEditor({
   useEffect(() => {
     if (!yuklendi.current) return;
     try {
-      window.localStorage.setItem(taslakAnahtari, JSON.stringify(tahta));
+      window.localStorage.setItem(taslakAnahtari, JSON.stringify(tam));
     } catch {
       /* depolama kapalı */
     }
-  }, [tahta, taslakAnahtari]);
+  }, [tam, taslakAnahtari]);
 
   const degistir = useCallback(
     (f: (t: Tahta) => Tahta) => {
-      setGecmis((g) => [...g.slice(-40), tahta]);
-      setTahta(f(tahta));
+      setGecmis((g) => [...g.slice(-40), tam]);
+      setTahta(f);
     },
-    [tahta],
+    [tam, setTahta],
   );
 
   const noktaAl = (e: { clientX: number; clientY: number }): [number, number] => {
@@ -230,7 +245,7 @@ export function TahtaEditor({
     svgRef.current?.setPointerCapture(e.pointerId);
     surukle.current = { tur: "oyuncu", id };
     setSecili(id);
-    setGecmis((g) => [...g.slice(-40), tahta]);
+    setGecmis((g) => [...g.slice(-40), tam]);
   };
 
   const topDown = (e: RPointerEvent<SVGGElement>) => {
@@ -238,7 +253,7 @@ export function TahtaEditor({
     e.stopPropagation();
     svgRef.current?.setPointerCapture(e.pointerId);
     surukle.current = { tur: "top", id: "top" };
-    setGecmis((g) => [...g.slice(-40), tahta]);
+    setGecmis((g) => [...g.slice(-40), tam]);
   };
 
   const isaretDown = (id: string, e: RPointerEvent<SVGGElement>) => {
@@ -252,7 +267,7 @@ export function TahtaEditor({
     svgRef.current?.setPointerCapture(e.pointerId);
     surukle.current = { tur: "isaret", id, son: noktaAl(e) };
     setSecili(null);
-    setGecmis((g) => [...g.slice(-40), tahta]);
+    setGecmis((g) => [...g.slice(-40), tam]);
   };
 
   const tutamakDown = (id: string, e: RPointerEvent<SVGGElement>) => {
@@ -260,7 +275,7 @@ export function TahtaEditor({
     svgRef.current?.setPointerCapture(e.pointerId);
     surukle.current = { tur: "egri", id };
     setSeciliIsaret(id);
-    setGecmis((g) => [...g.slice(-40), tahta]);
+    setGecmis((g) => [...g.slice(-40), tam]);
   };
 
   const hareket = (e: RPointerEvent<SVGSVGElement>) => {
@@ -331,7 +346,7 @@ export function TahtaEditor({
 
   const geriAl = () => {
     if (gecmis.length === 0) return;
-    setTahta(gecmis[gecmis.length - 1]);
+    setTam(gecmis[gecmis.length - 1]);
     setGecmis(gecmis.slice(0, -1));
   };
 
@@ -367,6 +382,45 @@ export function TahtaEditor({
     degistir(() => bosTahta(tur));
     setSecili(null);
   };
+
+  const kareEkle = () => {
+    if (kareSayisi >= MAKS_KARE) return;
+    setGecmis((g) => [...g.slice(-40), tam]);
+    const yeni = { oyuncular: tahta.oyuncular, top: tahta.top, isaretler: [] };
+    setTam((t) => {
+      const liste = [...(t.kareler ?? [])];
+      liste.splice(aktif, 0, yeni);
+      return { ...t, kareler: liste };
+    });
+    setAktifKare(aktif + 1);
+    setArac("sec");
+  };
+
+  const kareSil = () => {
+    if (kareSayisi <= 1) return;
+    setGecmis((g) => [...g.slice(-40), tam]);
+    setTam((t) => {
+      const liste = [...(t.kareler ?? [])];
+      if (aktif === 0) {
+        const [ilk, ...kalan] = liste;
+        return { ...t, ...ilk, kareler: kalan.length ? kalan : undefined };
+      }
+      liste.splice(aktif - 1, 1);
+      return { ...t, kareler: liste.length ? liste : undefined };
+    });
+    setAktifKare(Math.max(0, aktif - 1));
+  };
+
+  const katmanDegis = (k: keyof Katmanlar) =>
+    degistir((t) => {
+      const yeni = { ...(t.katmanlar ?? {}), [k]: !t.katmanlar?.[k] };
+      if (!yeni[k]) delete yeni[k];
+      return { ...t, katmanlar: Object.keys(yeni).length ? yeni : undefined };
+    });
+
+  const ofsayt = geo.metrik && tahta.katmanlar?.ofsayt ? ofsaytCizgisi(tahta) : null;
+  const pasBilgi = geo.metrik && tahta.katmanlar?.pas ? pasAcilari(tahta) : null;
+  const alanBilgi = geo.metrik && tahta.katmanlar?.alan ? alanHakimiyeti(tahta) : null;
 
   const gorselIndir = async (dikey: boolean) => {
     const svg = svgRef.current;
@@ -435,7 +489,7 @@ export function TahtaEditor({
       const r = await kaydet({
         id: kayitId,
         title: baslik.trim(),
-        data: tahta,
+        data: tam,
         isPublic: herkeseAcik,
         klasor: klasor.trim(),
         notlar: notlar.trim(),
@@ -491,22 +545,70 @@ export function TahtaEditor({
         ) : null}
         <div className="overflow-hidden rounded-3xl ring-1 ring-white/10 shadow-[0_30px_80px_-30px_rgba(249,75,2,0.45)]">
           <TahtaSvg
-            tahta={tahta}
+            tahta={oynatici.gorunen ?? tahta}
             svgRef={svgRef}
-            secili={secili}
+            secili={oynatici.oynuyor ? null : secili}
             taslak={taslak}
-            onSahaDown={sahaDown}
+            onSahaDown={oynatici.oynuyor ? undefined : sahaDown}
             onMove={hareket}
             onUp={birak}
-            onOyuncuDown={oyuncuDown}
-            onTopDown={tahta.top ? topDown : undefined}
-            onIsaretDown={isaretDown}
-            tutamaklar={arac === "sec" || arac === "pas" || arac === "kosu" || arac === "rakip"}
+            onOyuncuDown={oynatici.oynuyor ? undefined : oyuncuDown}
+            onTopDown={tahta.top && !oynatici.oynuyor ? topDown : undefined}
+            onIsaretDown={oynatici.oynuyor ? undefined : isaretDown}
+            tutamaklar={!oynatici.oynuyor && (arac === "sec" || arac === "pas" || arac === "kosu" || arac === "rakip")}
             seciliIsaret={seciliIsaret}
             onTutamakDown={tutamakDown}
             imlec={arac === "sec" ? "grab" : arac === "sil" ? "pointer" : "crosshair"}
           />
         </div>
+        {tur === "taktik" ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-yuzey p-2" role="group" aria-label="Hareketli taktik kareleri">
+            <span className="px-2 text-sm font-extrabold">Kareler</span>
+            {Array.from({ length: kareSayisi }, (_, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => {
+                  oynatici.durdur();
+                  setAktifKare(i);
+                  setSecili(null);
+                }}
+                aria-pressed={aktif === i && !oynatici.oynuyor}
+                aria-label={`${i + 1}. kare`}
+                className={`h-10 min-w-10 rounded-lg px-2 text-sm font-black ${
+                  oynatici.oynuyor && oynatici.kare === i
+                    ? "bg-turuncu text-white"
+                    : aktif === i && !oynatici.oynuyor
+                      ? "bg-white text-zemin"
+                      : "border border-white/20 hover:border-white/60"
+                }`}
+              >
+                {i + 1}
+              </button>
+            ))}
+            {kareSayisi < MAKS_KARE ? (
+              <button type="button" onClick={kareEkle} className="h-10 rounded-lg border border-dashed border-turuncu-acik px-3 text-sm font-extrabold hover:bg-turuncu/15">
+                + Kare
+              </button>
+            ) : null}
+            {kareSayisi > 1 ? (
+              <>
+                <button type="button" onClick={kareSil} className="h-10 rounded-lg px-3 text-sm font-bold text-soluk hover:text-white">
+                  Kareyi sil
+                </button>
+                <button
+                  type="button"
+                  onClick={oynatici.oynuyor ? oynatici.durdur : oynatici.oynat}
+                  className="regen-parlak ml-auto h-10 rounded-full px-5 text-sm font-extrabold"
+                >
+                  {oynatici.oynuyor ? "Durdur" : "Oynat"}
+                </button>
+              </>
+            ) : (
+              <span className="text-xs text-soluk">Hareketi adım adım göstermek için kare ekle, oyuncuları yeni yerlerine taşı ve oynat.</span>
+            )}
+          </div>
+        ) : null}
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" onClick={geriAl} disabled={gecmis.length === 0} className="min-h-11 rounded-lg border-2 border-white/25 px-4 text-sm font-bold disabled:opacity-40">
             Geri al <span className="ml-1 text-xs font-semibold opacity-60">Ctrl+Z</span>
@@ -625,6 +727,37 @@ export function TahtaEditor({
           ) : null}
         </section>
         )}
+
+        {geo.metrik && tahta.oyuncular.length ? (
+          <section className="regen-cam rounded-3xl p-5">
+            <h2 className="mb-1 text-lg font-black">Akıllı katmanlar</h2>
+            <p className="mb-3 text-xs text-soluk">Oyuncuları taşıdıkça kendiliğinden güncellenir.</p>
+            <div className="flex flex-col gap-2">
+              {([
+                ["ofsayt", "Ofsayt çizgisi", ofsayt ? (ofsayt.ofsaytta.length ? `${ofsayt.ofsaytta.length} oyuncumuz ofsaytta` : "Kimse ofsaytta değil") : tahta.katmanlar?.ofsayt ? "En az iki rakip gerekli" : "Sondan ikinci rakibe göre çizilir"],
+                ["pas", "Pas açıları", pasBilgi ? `${pasBilgi.acikSayisi} açık, ${pasBilgi.hatlar.length - pasBilgi.acikSayisi} kapalı pas` : tahta.katmanlar?.pas ? "Topu bir oyuncumuzun yanına koy" : "Top kimdeyse ondan herkese pas yolları"],
+                ["alan", "Alan hakimiyeti", alanBilgi ? `Biz %${alanBilgi.bizYuzde}, rakip %${100 - alanBilgi.bizYuzde}` : "Sahanın her noktası en yakın oyuncuya"],
+              ] as [keyof Katmanlar, string, string][]).map(([k, ad, alt]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="switch"
+                  aria-checked={!!tahta.katmanlar?.[k]}
+                  onClick={() => katmanDegis(k)}
+                  className={`flex items-center gap-3 rounded-xl border p-3 text-left ${tahta.katmanlar?.[k] ? "border-turuncu bg-turuncu/10" : "border-white/10 hover:border-white/30"}`}
+                >
+                  <span aria-hidden="true" className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${tahta.katmanlar?.[k] ? "bg-turuncu" : "bg-white/20"}`}>
+                    <span className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-all ${tahta.katmanlar?.[k] ? "left-5" : "left-1"}`} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-extrabold">{ad}</span>
+                    <span className="block text-xs text-soluk">{alt}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         {kompBiz || kompRakip ? (
           <section className="regen-cam rounded-3xl p-5">

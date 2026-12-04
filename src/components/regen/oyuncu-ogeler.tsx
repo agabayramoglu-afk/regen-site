@@ -1,9 +1,13 @@
 import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 
 import {
   GRUP_ADI,
   istatAlanlari,
+  mevkiAdi,
+  poligon,
   puanSinifi,
+  rolUygunlugu,
   sayfaDuzeni,
   sayiYaz,
   type Puanlar,
@@ -164,4 +168,41 @@ export function IstatTablosu({ mevki, istat }: { mevki: string; istat: Record<st
     );
   });
   return <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">{satirlar}</dl>;
+}
+
+/** Yazıda bahsedilen oyuncunun küçük puan kartı. */
+export function OyuncuMiniKart({
+  o,
+}: {
+  o: { slug: string; ad: string; takim: string; mevki: string; topluluk: Puanlar; genel: number | null; raporSayisi: number };
+}) {
+  const eksen = poligon(o.topluluk, o.mevki);
+  const roller = rolUygunlugu(o.topluluk, o.mevki, 2);
+  return (
+    <aside aria-label={`${o.ad} oyuncu kartı`} className="regen-cam grid items-center gap-5 rounded-3xl p-5 sm:grid-cols-[auto_minmax(0,1fr)]">
+      {o.raporSayisi ? <Poligon eksenler={eksen} boyut={190} etiket={`${o.ad} özellik çokgeni`} /> : null}
+      <div className="flex min-w-0 flex-col gap-2">
+        <p className="font-el text-lg font-bold text-turuncu-acik">bu yazının oyuncusu</p>
+        <p className="text-2xl font-black leading-tight">{o.ad}</p>
+        <p className="text-sm text-soluk">{[o.takim, mevkiAdi(o.mevki)].filter(Boolean).join(" · ")}</p>
+        {o.raporSayisi ? (
+          <p className="text-sm">
+            <span className={`text-2xl tabular-nums ${puanSinifi(o.genel)}`}>{o.genel === null ? "–" : sayiYaz(o.genel)}</span>
+            <span className="text-soluk"> / 20 · {o.raporSayisi} üyenin ortalaması</span>
+          </p>
+        ) : (
+          <p className="text-sm text-soluk">Henüz puanlanmadı.</p>
+        )}
+        {roller.length ? <p className="text-sm text-white/85">En uygun rol: <strong>{roller.map((r) => r.ad).join(", ")}</strong></p> : null}
+        <div className="mt-1 flex flex-wrap gap-2">
+          <Link to="/oyuncu/$slug" params={{ slug: o.slug }} className="inline-flex min-h-11 items-center rounded-full bg-white px-5 text-sm font-extrabold text-zemin">
+            Oyuncu sayfası
+          </Link>
+          <Link to="/puanla/$slug" params={{ slug: o.slug }} className="inline-flex min-h-11 items-center rounded-full border-2 border-white/25 px-5 text-sm font-extrabold hover:border-white/60">
+            Sen de puanla
+          </Link>
+        </div>
+      </div>
+    </aside>
+  );
 }

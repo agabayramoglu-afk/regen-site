@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { getCookie, setCookie } from "@tanstack/react-start/server";
 
 import {
   aktifUye,
@@ -17,6 +18,14 @@ import {
 import { tahtaTemizle, type Tahta } from "./board";
 import { ozetCikar, slugYap } from "./metin";
 import { FORMA_RENKLERI, HANDLE_KURALI, KAPAKLAR, SOSYAL_KURALI } from "./profil";
+import { oyuncuOzetleri, type OyuncuMini } from "./oyuncu.server";
+
+async function oyuncuMiniGetir(id: string): Promise<OyuncuMini | null> {
+  const [ozet] = await oyuncuOzetleri("o.id = ?", [id]);
+  if (ozet) return ozet;
+  const o = await db().prepare("SELECT id, slug, ad, takim, mevki FROM oyuncular WHERE id = ?").bind(id).first<{ id: string; slug: string; ad: string; takim: string; mevki: string }>();
+  return o ? { ...o, topluluk: {}, genel: null, raporSayisi: 0 } : null;
+}
 
 export type Konu = {
   id: string;
@@ -156,9 +165,9 @@ export const yaziGetir = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const uye = await aktifUye();
     const yazi = await db()
-      .prepare(`${KART_SQL.replace("p.excerpt,", "p.excerpt, p.body, p.user_id, p.board_id,")} WHERE p.slug = ?`)
+      .prepare(`${KART_SQL.replace("p.excerpt,", "p.excerpt, p.body, p.user_id, p.board_id, p.oyuncu_id, p.karar,")} WHERE p.slug = ?`)
       .bind(data.slug)
-      .first<YaziKart & { body: string; user_id: string; board_id: string | null }>();
+      .first<YaziKart & { body: string; user_id: string; board_id: string | null; oyuncu_id: string | null; karar: string | null }>();
     if (!yazi) return null;
     const benim = uye?.id === yazi.user_id;
     const yonetici = uye?.role === "admin";
@@ -173,7 +182,82 @@ export const yaziGetir = createServerFn({ method: "GET" })
     const begendim = uye
       ? !!(await db().prepare("SELECT 1 FROM likes WHERE post_id = ? AND user_id = ?").bind(yazi.id, uye.id).first())
       : false;
-    return { yazi, yorumlar: yorumlar.results, begendim, benim, yonetici, girisli: !!uye, uyeId: uye?.id ?? null };
+    const oyuncu = yazi.oyuncu_id ? await oyuncuMiniGetir(yazi.oyuncu_id) : null;
+    let karar: KararAni | null = null;
+    try {
+      karar = yazi.karar ? (JSON.parse(yazi.karar) as KararAni) : null;
+    } catch {
+      karar = null;
+    }
+    const kararSonucu = karar ? await kararSonuclari(yazi.id, karar, (await ziyaretciKimligi(false)) ?? null) : null;
+    return {
+      yazi: { ...yazi, karar: undefined },
+      karar,
+      kararSonucu: kararSonucu?.benim ? kararSonucu : null,
+      oyuncu,
+      yorumlar: yorumlar.results,
+      begendim,
+      benim,
+      yonetici,
+      girisli: !!uye,
+      uyeId: uye?.id ?? null,
+    };
+  });
+
+export type KararAni = { soru: string; sure: 2 | 3 | 5; cevap: [number, number] | null; aciklama: string };
+export type KararSonucu = {
+  noktalar: [number, number][];
+  sayi: number;
+  ortalamaMs: number | null;
+  benim: { x: number; y: number; ms: number } | null;
+  yazarYakinYuzde: number | null;
+};
+
+const ZIYARETCI_CEREZ = "regen_z";
+
+async function ziyaretciKimligi(olustur: boolean) {
+  const uye = await aktifUye();
+  if (uye) return `u:${uye.id}`;
+  let z = getCookie(ZIYARETCI_CEREZ);
+  if (!z || !/^[a-f0-9]{24}$/.test(z)) {
+    if (!olustur) return null;
+    z = rastgeleHex(12);
+    setCookie(ZIYARETCI_CEREZ, z, { httpOnly: true, sameSite: "lax", secure: true, path: "/", maxAge: 60 * 60 * 24 * 365 });
+  }
+  return `z:${z}`;
+}
+
+async function kararSonuclari(postId: string, karar: KararAni, ziyaretci: string | null): Promise<KararSonucu> {
+  const r = await db()
+    .prepare("SELECT ziyaretci, x, y, ms FROM karar_cevaplari WHERE post_id = ? ORDER BY created_at DESC LIMIT 3000")
+    .bind(postId)
+    .all<{ ziyaretci: string; x: number; y: number; ms: number }>();
+  const benim = ziyaretci ? (r.results.find((x) => x.ziyaretci === ziyaretci) ?? null) : null;
+  const ms = r.results.map((x) => x.ms);
+  const yakin = karar.cevap
+    ? r.results.filter((x) => Math.hypot(x.x - karar.cevap![0], x.y - karar.cevap![1]) <= 8).length
+    : 0;
+  return {
+    noktalar: r.results.map((x) => [x.x, x.y]),
+    sayi: r.results.length,
+    ortalamaMs: ms.length ? Math.round(ms.reduce((a, b) => a + b, 0) / ms.length) : null,
+    benim: benim ? { x: benim.x, y: benim.y, ms: benim.ms } : null,
+    yazarYakinYuzde: karar.cevap && r.results.length ? Math.round((yakin / r.results.length) * 100) : null,
+  };
+}
+
+export const kararCevapla = createServerFn({ method: "POST" })
+  .validator(z.object({ postId: z.string().max(40), x: z.number().min(-5).max(110), y: z.number().min(-5).max(200), ms: z.number().int().min(0).max(60000) }))
+  .handler(async ({ data }) => {
+    const p = await db().prepare("SELECT karar, status FROM posts WHERE id = ?").bind(data.postId).first<{ karar: string | null; status: string }>();
+    if (!p?.karar) throw new Error("Bu yazıda karar anı yok.");
+    const karar = JSON.parse(p.karar) as KararAni;
+    const ziyaretci = (await ziyaretciKimligi(true))!;
+    await db()
+      .prepare("INSERT OR IGNORE INTO karar_cevaplari (post_id, ziyaretci, x, y, ms) VALUES (?, ?, ?, ?, ?)")
+      .bind(data.postId, ziyaretci, Math.round(data.x * 10) / 10, Math.round(data.y * 10) / 10, data.ms)
+      .run();
+    return kararSonuclari(data.postId, karar, ziyaretci);
   });
 
 export const yaziGonder = createServerFn({ method: "POST" })
@@ -183,11 +267,26 @@ export const yaziGonder = createServerFn({ method: "POST" })
       topicId: z.string().max(40),
       body: z.string().trim().min(200, "Yazı en az 200 karakter olmalı.").max(30000),
       boardId: z.string().max(40).nullable(),
+      oyuncuId: z.string().max(40).nullable().optional(),
+      karar: z
+        .object({
+          soru: z.string().trim().min(5, "Karar anı sorusu çok kısa.").max(140),
+          sure: z.union([z.literal(2), z.literal(3), z.literal(5)]),
+          cevap: z.tuple([z.number().min(-5).max(110), z.number().min(-5).max(200)]).nullable(),
+          aciklama: z.string().trim().max(400),
+        })
+        .nullable()
+        .optional(),
     }),
   )
   .handler(async ({ data }) => {
     const uye = await uyeGerekli();
     const d = db();
+    if (data.karar && !data.boardId) throw new Error("Karar anı için yazıya bir çizim eklemelisin.");
+    if (data.oyuncuId) {
+      const o = await d.prepare("SELECT 1 FROM oyuncular WHERE id = ?").bind(data.oyuncuId).first();
+      if (!o) throw new Error("Seçilen oyuncu bulunamadı.");
+    }
     const konu = await d.prepare("SELECT id, is_open FROM topics WHERE id = ?").bind(data.topicId).first<{ id: string; is_open: number }>();
     if (!konu || konu.is_open !== 1) throw new Error("Bu konu şu an yazıya kapalı.");
     if (data.boardId) {
@@ -199,10 +298,13 @@ export const yaziGonder = createServerFn({ method: "POST" })
     const status = yonetici ? "yayinda" : "beklemede";
     await d
       .prepare(
-        `INSERT INTO posts (id, slug, user_id, topic_id, title, excerpt, body, board_id, status, published_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${yonetici ? "datetime('now')" : "NULL"})`,
+        `INSERT INTO posts (id, slug, user_id, topic_id, title, excerpt, body, board_id, status, oyuncu_id, karar, published_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${yonetici ? "datetime('now')" : "NULL"})`,
       )
-      .bind(rastgeleHex(12), slug, uye.id, konu.id, data.title, ozetCikar(data.body), data.body, data.boardId, status)
+      .bind(
+        rastgeleHex(12), slug, uye.id, konu.id, data.title, ozetCikar(data.body), data.body, data.boardId, status,
+        data.oyuncuId ?? null, data.karar ? JSON.stringify(data.karar) : null,
+      )
       .run();
     return { slug, status };
   });
@@ -250,12 +352,13 @@ export const konulariGetir = createServerFn({ method: "GET" }).handler(async () 
 export const yazmaVerisi = createServerFn({ method: "GET" }).handler(async () => {
   const uye = await aktifUye();
   const acik = await konular(true);
-  if (!uye) return { girisli: false, konular: acik, tahtalar: [] as { id: string; title: string; kind: string }[] };
+  if (!uye) return { girisli: false, konular: acik, tahtalar: [] as { id: string; title: string; kind: string }[], oyuncular: [] as { id: string; ad: string; takim: string }[] };
   const t = await db()
     .prepare("SELECT id, title, kind FROM boards WHERE user_id = ? ORDER BY updated_at DESC LIMIT 50")
     .bind(uye.id)
     .all<{ id: string; title: string; kind: string }>();
-  return { girisli: true, konular: acik, tahtalar: t.results };
+  const o = await db().prepare("SELECT id, ad, takim FROM oyuncular ORDER BY ad LIMIT 1500").all<{ id: string; ad: string; takim: string }>();
+  return { girisli: true, konular: acik, tahtalar: t.results, oyuncular: o.results };
 });
 
 /* ---------- Tahtalar ---------- */

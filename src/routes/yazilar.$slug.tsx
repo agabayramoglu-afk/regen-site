@@ -3,7 +3,9 @@ import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-rout
 
 import { begen, yaziDurumu, yaziGetir, yorumSil, yorumYap } from "@/lib/regen/api.functions";
 import { KonuEtiketi, YaziGovdesi } from "@/components/regen/site";
-import { TahtaSvg } from "@/components/regen/tahta-svg";
+import { TahtaIzleyici } from "@/components/regen/tahta-izleyici";
+import { KararAniKutusu } from "@/components/regen/karar-ani";
+import { OyuncuMiniKart } from "@/components/regen/oyuncu-ogeler";
 import type { Tahta } from "@/lib/regen/board";
 import { okumaSuresi, tarihYaz } from "@/lib/regen/metin";
 
@@ -34,7 +36,7 @@ const DURUM_ADI: Record<string, string> = {
 
 function YaziSayfasi() {
   const veri = Route.useLoaderData();
-  const { yazi, yorumlar, girisli, yonetici, uyeId, benim } = veri;
+  const { yazi, yorumlar, girisli, yonetici, uyeId, benim, karar, kararSonucu, oyuncu } = veri;
   const router = useRouter();
   const [begeni, setBegeni] = useState({ begendim: veri.begendim, sayi: yazi.begeni });
   const [yorum, setYorum] = useState("");
@@ -128,11 +130,13 @@ function YaziSayfasi() {
           </div>
         </header>
 
-        {tahta ? (
+        {tahta && karar ? (
+          <div className="mx-auto max-w-5xl px-4 sm:px-6">
+            <KararAniKutusu postId={yazi.id} tahta={tahta} karar={karar} ilkSonuc={kararSonucu} />
+          </div>
+        ) : tahta ? (
           <figure className="mx-auto max-w-5xl px-4 sm:px-6">
-            <div className="overflow-hidden rounded-2xl shadow-xl">
-              <TahtaSvg tahta={tahta} baslik={`${yazi.title} çizimi`} />
-            </div>
+            <TahtaIzleyici tahta={tahta} baslik={`${yazi.title} çizimi`} />
             <figcaption className="mt-3 text-center text-sm text-soluk">
               Turuncu: anlatılan takım. Siyah: rakip. Düz ok pas, kesikli ok topsuz koşu.
             </figcaption>
@@ -141,6 +145,11 @@ function YaziSayfasi() {
 
         <div className="mx-auto max-w-[720px] px-4 pt-10 sm:px-6">
           <YaziGovdesi govde={yazi.body} />
+          {oyuncu ? (
+            <div className="mt-12">
+              <OyuncuMiniKart o={oyuncu} />
+            </div>
+          ) : null}
         </div>
       </article>
 

@@ -37,9 +37,15 @@ const EKLER: string[] = [
   "ALTER TABLE boards ADD COLUMN sabit INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE users ADD COLUMN kapak_gorsel TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE users ADD COLUMN goruntulenme INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE posts ADD COLUMN oyuncu_id TEXT",
+  "ALTER TABLE posts ADD COLUMN karar TEXT",
 ];
 
 const SON: string[] = [
+  `CREATE TABLE IF NOT EXISTS karar_cevaplari (
+    post_id TEXT NOT NULL, ziyaretci TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, ms INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (post_id, ziyaretci))`,
+  "CREATE INDEX IF NOT EXISTS idx_posts_oyuncu ON posts(oyuncu_id)",
   `CREATE TABLE IF NOT EXISTS oyuncular (
     id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, ad TEXT NOT NULL, takim TEXT NOT NULL DEFAULT '',
     mevki TEXT NOT NULL, ayak TEXT NOT NULL DEFAULT 'sag', dogum_yili INTEGER, uyruk TEXT NOT NULL DEFAULT '',

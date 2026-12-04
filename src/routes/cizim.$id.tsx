@@ -1,7 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 
 import { tahtaGetir } from "@/lib/regen/api.functions";
-import { TahtaSvg } from "@/components/regen/tahta-svg";
+import { TahtaIzleyici } from "@/components/regen/tahta-izleyici";
 import { tarihYaz } from "@/lib/regen/metin";
 
 export const Route = createFileRoute("/cizim/$id")({
@@ -39,9 +39,7 @@ function Cizim() {
           {!c.isPublic ? " · yalnızca sen görüyorsun" : ""}
         </p>
       </header>
-      <div className="overflow-hidden rounded-3xl shadow-xl ring-1 ring-white/10">
-        <TahtaSvg tahta={c.tahta} baslik={c.title} />
-      </div>
+      <TahtaIzleyici tahta={c.tahta} baslik={c.title} />
       {c.notlar || oyuncuNotlari.length ? (
         <div className="mt-8 grid gap-5 md:grid-cols-2">
           {c.notlar ? (
