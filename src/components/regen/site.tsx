@@ -14,6 +14,7 @@ const NAV = [
   { to: "/konular", ad: "Konular" },
   { to: "/dizilis", ad: "Diziliş kur" },
   { to: "/tahta", ad: "Taktik tahta" },
+  { to: "/oyuncular", ad: "Oyuncular" },
   { to: "/meydan", ad: "Meydan okuması" },
 ] as const;
 
@@ -36,7 +37,7 @@ export function UstMenu({ uye }: { uye: Uye | null }) {
         <Link to="/" aria-label="Regen ana sayfa" className="shrink-0">
           <img src="/assets/regen/logo-beyaz.png" alt="Regen" width={104} height={35} className="h-auto w-26" />
         </Link>
-        <nav aria-label="Ana menü" className="hidden flex-1 items-center gap-7 text-[15px] font-semibold lg:flex">
+        <nav aria-label="Ana menü" className="hidden flex-1 items-center gap-5 text-[15px] font-semibold lg:flex xl:gap-7">
           {NAV.map((n) => (
             <Link key={n.to} to={n.to} className={navLink}>
               {n.ad}
@@ -123,6 +124,7 @@ export function Altbilgi() {
           <Link to="/konular" className="hover:text-white">Konular</Link>
           <Link to="/dizilis" className="hover:text-white">Diziliş kur</Link>
           <Link to="/tahta" className="hover:text-white">Taktik tahta</Link>
+          <Link to="/oyuncular" className="hover:text-white">Oyuncu analizi</Link>
           <Link to="/meydan" className="hover:text-white">Meydan okuması</Link>
         </nav>
         <p className="mt-4 text-sm text-white/45">© Regen</p>

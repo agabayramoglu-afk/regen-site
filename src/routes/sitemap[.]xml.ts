@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-const SAYFALAR = ["/", "/yazilar", "/konular", "/dizilis", "/tahta", "/meydan", "/kayit", "/giris"];
+const SAYFALAR = ["/", "/yazilar", "/konular", "/dizilis", "/tahta", "/meydan", "/oyuncular", "/kayit", "/giris"];
 
 export const Route = createFileRoute("/sitemap.xml")({
   server: {

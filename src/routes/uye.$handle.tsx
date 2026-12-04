@@ -5,6 +5,8 @@ import { profilGetir, type TahtaOzet } from "@/lib/regen/api.functions";
 import { DIZILISLER, takimKur, type Tahta } from "@/lib/regen/board";
 import { basHarfler, formaRengi, HAZIR_KLASORLER, KLASORSUZ } from "@/lib/regen/profil";
 import { analistKartiIndir } from "@/components/regen/disa-aktar";
+import { uyeRaporlari } from "@/lib/regen/oyuncu.functions";
+import { puanSinifi, sayiYaz } from "@/lib/regen/oyuncu";
 import { tarihYaz } from "@/lib/regen/metin";
 import { FormaAvatar, KapakBandi, SosyalBaglantilar } from "@/components/regen/profil-ogeler";
 import { YaziKarti } from "@/components/regen/site";
@@ -14,7 +16,8 @@ export const Route = createFileRoute("/uye/$handle")({
   loader: async ({ params }) => {
     const r = await profilGetir({ data: { handle: params.handle } });
     if (!r) throw notFound();
-    return r;
+    const scout = await uyeRaporlari({ data: { userId: r.profil.id } });
+    return { ...r, scout };
   },
   head: ({ loaderData }) => ({
     meta: loaderData
@@ -82,7 +85,7 @@ function TahtaKarti({ t, benim, buyuk = false }: { t: TahtaOzet; benim: boolean;
 }
 
 function UyeProfili() {
-  const { profil: p, benim, yazilar, tahtalar, begeniToplam } = Route.useLoaderData();
+  const { profil: p, benim, yazilar, tahtalar, begeniToplam, scout } = Route.useLoaderData();
   const vitrin = tahtalar.filter((t) => t.sabit === 1).slice(0, 3);
   const klasorler = klasorleriSirala(tahtalar);
   const favoriDizilis = DIZILISLER[p.favori_dizilis] ? p.favori_dizilis : null;
@@ -289,6 +292,38 @@ function UyeProfili() {
           </div>
         )}
       </section>
+
+      {scout.length || benim ? (
+        <section aria-labelledby="scout" className="mx-auto mt-16 max-w-7xl px-4 sm:px-6">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+            <div className="flex flex-col gap-2">
+              <span className="font-el text-2xl font-bold text-turuncu-acik">1-20 puanlar</span>
+              <h2 id="scout" className="text-3xl font-black md:text-4xl">Scout raporları</h2>
+            </div>
+            {benim ? (
+              <Link to="/oyuncular" search={{}} className="regen-cta-kesikli inline-flex min-h-11 items-center px-5 font-extrabold">Oyuncu puanla</Link>
+            ) : null}
+          </div>
+          {scout.length === 0 ? (
+            <p className="rounded-2xl border-2 border-dashed border-white/15 p-8 text-soluk">Henüz oyuncu puanlamadın.</p>
+          ) : (
+            <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {scout.map((r) => (
+                <li key={r.id}>
+                  <Link to="/oyuncu/$slug" params={{ slug: r.slug }} className="regen-cam flex items-center gap-4 rounded-2xl p-4 hover:border-white/30">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-turuncu/15 text-xs font-black text-turuncu-acik">{r.mevki}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-extrabold">{r.ad}</span>
+                      <span className="block truncate text-xs text-soluk">{r.takim}</span>
+                    </span>
+                    <span className={`text-xl tabular-nums ${puanSinifi(r.genel)}`}>{r.genel === null ? "–" : sayiYaz(r.genel)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
 
       <section aria-labelledby="uye-yazilari" className="mx-auto mt-16 max-w-7xl px-4 sm:px-6">
         <h2 id="uye-yazilari" className="mb-6 text-3xl font-black">Yazılar</h2>

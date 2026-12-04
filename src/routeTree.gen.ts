@@ -15,6 +15,7 @@ import { Route as TahtaRouteImport } from './routes/tahta'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as ProfilRouteImport } from './routes/profil'
+import { Route as OyuncularRouteImport } from './routes/oyuncular'
 import { Route as KonularRouteImport } from './routes/konular'
 import { Route as KayitRouteImport } from './routes/kayit'
 import { Route as GirisRouteImport } from './routes/giris'
@@ -26,7 +27,9 @@ import { Route as MeydanIndexRouteImport } from './routes/meydan.index'
 import { Route as YazilarSlugRouteImport } from './routes/yazilar.$slug'
 import { Route as UyeHandleRouteImport } from './routes/uye.$handle'
 import { Route as SunumHandleRouteImport } from './routes/sunum.$handle'
+import { Route as PuanlaSlugRouteImport } from './routes/puanla.$slug'
 import { Route as PaylasSlugRouteImport } from './routes/paylas.$slug'
+import { Route as OyuncuSlugRouteImport } from './routes/oyuncu.$slug'
 import { Route as MeydanIdRouteImport } from './routes/meydan.$id'
 import { Route as GorselIdRouteImport } from './routes/gorsel.$id'
 import { Route as CizimIdRouteImport } from './routes/cizim.$id'
@@ -60,6 +63,11 @@ const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
 const ProfilRoute = ProfilRouteImport.update({
   id: '/profil',
   path: '/profil',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OyuncularRoute = OyuncularRouteImport.update({
+  id: '/oyuncular',
+  path: '/oyuncular',
   getParentRoute: () => rootRouteImport,
 } as any)
 const KonularRoute = KonularRouteImport.update({
@@ -117,9 +125,19 @@ const SunumHandleRoute = SunumHandleRouteImport.update({
   path: '/sunum/$handle',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PuanlaSlugRoute = PuanlaSlugRouteImport.update({
+  id: '/puanla/$slug',
+  path: '/puanla/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PaylasSlugRoute = PaylasSlugRouteImport.update({
   id: '/paylas/$slug',
   path: '/paylas/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OyuncuSlugRoute = OyuncuSlugRouteImport.update({
+  id: '/oyuncu/$slug',
+  path: '/oyuncu/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MeydanIdRoute = MeydanIdRouteImport.update({
@@ -150,6 +168,7 @@ export interface FileRoutesByFullPath {
   '/giris': typeof GirisRoute
   '/kayit': typeof KayitRoute
   '/konular': typeof KonularRoute
+  '/oyuncular': typeof OyuncularRoute
   '/profil': typeof ProfilRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -160,7 +179,9 @@ export interface FileRoutesByFullPath {
   '/cizim/$id': typeof CizimIdRoute
   '/gorsel/$id': typeof GorselIdRoute
   '/meydan/$id': typeof MeydanIdRoute
+  '/oyuncu/$slug': typeof OyuncuSlugRoute
   '/paylas/$slug': typeof PaylasSlugRoute
+  '/puanla/$slug': typeof PuanlaSlugRoute
   '/sunum/$handle': typeof SunumHandleRoute
   '/uye/$handle': typeof UyeHandleRoute
   '/yazilar/$slug': typeof YazilarSlugRoute
@@ -174,6 +195,7 @@ export interface FileRoutesByTo {
   '/giris': typeof GirisRoute
   '/kayit': typeof KayitRoute
   '/konular': typeof KonularRoute
+  '/oyuncular': typeof OyuncularRoute
   '/profil': typeof ProfilRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -184,7 +206,9 @@ export interface FileRoutesByTo {
   '/cizim/$id': typeof CizimIdRoute
   '/gorsel/$id': typeof GorselIdRoute
   '/meydan/$id': typeof MeydanIdRoute
+  '/oyuncu/$slug': typeof OyuncuSlugRoute
   '/paylas/$slug': typeof PaylasSlugRoute
+  '/puanla/$slug': typeof PuanlaSlugRoute
   '/sunum/$handle': typeof SunumHandleRoute
   '/uye/$handle': typeof UyeHandleRoute
   '/yazilar/$slug': typeof YazilarSlugRoute
@@ -199,6 +223,7 @@ export interface FileRoutesById {
   '/giris': typeof GirisRoute
   '/kayit': typeof KayitRoute
   '/konular': typeof KonularRoute
+  '/oyuncular': typeof OyuncularRoute
   '/profil': typeof ProfilRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -209,7 +234,9 @@ export interface FileRoutesById {
   '/cizim/$id': typeof CizimIdRoute
   '/gorsel/$id': typeof GorselIdRoute
   '/meydan/$id': typeof MeydanIdRoute
+  '/oyuncu/$slug': typeof OyuncuSlugRoute
   '/paylas/$slug': typeof PaylasSlugRoute
+  '/puanla/$slug': typeof PuanlaSlugRoute
   '/sunum/$handle': typeof SunumHandleRoute
   '/uye/$handle': typeof UyeHandleRoute
   '/yazilar/$slug': typeof YazilarSlugRoute
@@ -225,6 +252,7 @@ export interface FileRouteTypes {
     | '/giris'
     | '/kayit'
     | '/konular'
+    | '/oyuncular'
     | '/profil'
     | '/robots.txt'
     | '/sitemap.xml'
@@ -235,7 +263,9 @@ export interface FileRouteTypes {
     | '/cizim/$id'
     | '/gorsel/$id'
     | '/meydan/$id'
+    | '/oyuncu/$slug'
     | '/paylas/$slug'
+    | '/puanla/$slug'
     | '/sunum/$handle'
     | '/uye/$handle'
     | '/yazilar/$slug'
@@ -249,6 +279,7 @@ export interface FileRouteTypes {
     | '/giris'
     | '/kayit'
     | '/konular'
+    | '/oyuncular'
     | '/profil'
     | '/robots.txt'
     | '/sitemap.xml'
@@ -259,7 +290,9 @@ export interface FileRouteTypes {
     | '/cizim/$id'
     | '/gorsel/$id'
     | '/meydan/$id'
+    | '/oyuncu/$slug'
     | '/paylas/$slug'
+    | '/puanla/$slug'
     | '/sunum/$handle'
     | '/uye/$handle'
     | '/yazilar/$slug'
@@ -273,6 +306,7 @@ export interface FileRouteTypes {
     | '/giris'
     | '/kayit'
     | '/konular'
+    | '/oyuncular'
     | '/profil'
     | '/robots.txt'
     | '/sitemap.xml'
@@ -283,7 +317,9 @@ export interface FileRouteTypes {
     | '/cizim/$id'
     | '/gorsel/$id'
     | '/meydan/$id'
+    | '/oyuncu/$slug'
     | '/paylas/$slug'
+    | '/puanla/$slug'
     | '/sunum/$handle'
     | '/uye/$handle'
     | '/yazilar/$slug'
@@ -298,6 +334,7 @@ export interface RootRouteChildren {
   GirisRoute: typeof GirisRoute
   KayitRoute: typeof KayitRoute
   KonularRoute: typeof KonularRoute
+  OyuncularRoute: typeof OyuncularRoute
   ProfilRoute: typeof ProfilRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -308,7 +345,9 @@ export interface RootRouteChildren {
   CizimIdRoute: typeof CizimIdRoute
   GorselIdRoute: typeof GorselIdRoute
   MeydanIdRoute: typeof MeydanIdRoute
+  OyuncuSlugRoute: typeof OyuncuSlugRoute
   PaylasSlugRoute: typeof PaylasSlugRoute
+  PuanlaSlugRoute: typeof PuanlaSlugRoute
   SunumHandleRoute: typeof SunumHandleRoute
   UyeHandleRoute: typeof UyeHandleRoute
   YazilarSlugRoute: typeof YazilarSlugRoute
@@ -358,6 +397,13 @@ declare module '@tanstack/react-router' {
       path: '/profil'
       fullPath: '/profil'
       preLoaderRoute: typeof ProfilRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oyuncular': {
+      id: '/oyuncular'
+      path: '/oyuncular'
+      fullPath: '/oyuncular'
+      preLoaderRoute: typeof OyuncularRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/konular': {
@@ -437,11 +483,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SunumHandleRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/puanla/$slug': {
+      id: '/puanla/$slug'
+      path: '/puanla/$slug'
+      fullPath: '/puanla/$slug'
+      preLoaderRoute: typeof PuanlaSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/paylas/$slug': {
       id: '/paylas/$slug'
       path: '/paylas/$slug'
       fullPath: '/paylas/$slug'
       preLoaderRoute: typeof PaylasSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oyuncu/$slug': {
+      id: '/oyuncu/$slug'
+      path: '/oyuncu/$slug'
+      fullPath: '/oyuncu/$slug'
+      preLoaderRoute: typeof OyuncuSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/meydan/$id': {
@@ -482,6 +542,7 @@ const rootRouteChildren: RootRouteChildren = {
   GirisRoute: GirisRoute,
   KayitRoute: KayitRoute,
   KonularRoute: KonularRoute,
+  OyuncularRoute: OyuncularRoute,
   ProfilRoute: ProfilRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
@@ -492,7 +553,9 @@ const rootRouteChildren: RootRouteChildren = {
   CizimIdRoute: CizimIdRoute,
   GorselIdRoute: GorselIdRoute,
   MeydanIdRoute: MeydanIdRoute,
+  OyuncuSlugRoute: OyuncuSlugRoute,
   PaylasSlugRoute: PaylasSlugRoute,
+  PuanlaSlugRoute: PuanlaSlugRoute,
   SunumHandleRoute: SunumHandleRoute,
   UyeHandleRoute: UyeHandleRoute,
   YazilarSlugRoute: YazilarSlugRoute,
