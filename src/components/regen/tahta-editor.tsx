@@ -8,6 +8,8 @@ import {
   DIZILIS_ADLARI,
   dizilisDegistir,
   sablonUygula,
+  oyuncuDegistir,
+  oyuncuTarafi,
   egriHesapla,
   kareGoster,
   kareYaz,
@@ -25,6 +27,7 @@ import { kompaktlik, RENK, TahtaSvg } from "./tahta-svg";
 import { dikeyIndir, dosyaAdi, gorselYukle, yatayIndir } from "./disa-aktar";
 import { useKareOynatici } from "./kare-oynatici";
 import { TakimSecici } from "./takim-secici";
+import { YedekKulubesi } from "./yedek-kulubesi";
 import type { TakimSablonu } from "@/lib/regen/takimlar";
 import { alanHakimiyeti, ofsaytCizgisi, pasAcilari } from "@/lib/regen/analiz";
 import { HAZIR_KLASORLER } from "@/lib/regen/profil";
@@ -426,6 +429,40 @@ export function TahtaEditor({
     o.metin = yeni;
   };
 
+  // Oyuncu değişikliği: sahadan seçilen oyuncu ile kulübedeki yedek yer değiştirir.
+  const [degisimUyari, setDegisimUyari] = useState<"biz" | "rakip" | null>(null);
+  const yedekSec = (taraf: "biz" | "rakip", sira: number) => {
+    const o = seciliOyuncu;
+    if (!o || oyuncuTarafi(o) !== taraf) {
+      setDegisimUyari(taraf);
+      return;
+    }
+    setDegisimUyari(null);
+    setGecmis((g) => [...g.slice(-40), tam]);
+    setTam((t) => oyuncuDegistir(t, o.id, sira));
+  };
+  const kulube = (taraf: "biz" | "rakip") => {
+    const liste = tam.yedekler?.[taraf] ?? [];
+    if (!liste.length) return null;
+    const hazir = seciliOyuncu && oyuncuTarafi(seciliOyuncu) === taraf;
+    return (
+      <div className="mt-1">
+      <YedekKulubesi
+        yedekler={liste}
+        taraf={taraf}
+        onSec={(i) => yedekSec(taraf, i)}
+        ipucu={
+          hazir
+            ? `${seciliOyuncu?.ad || "Seçili oyuncu"} yerine girecek yedeğe dokun.`
+            : degisimUyari === taraf
+              ? "Önce sahada değiştireceğin oyuncuya dokun, sonra yedeğe."
+              : "Sahadan bir oyuncuya, sonra yedeğe dokun: yer değiştirsinler."
+        }
+      />
+      </div>
+    );
+  };
+
   const katmanDegis = (k: keyof Katmanlar) =>
     degistir((t) => {
       const yeni = { ...(t.katmanlar ?? {}), [k]: !t.katmanlar?.[k] };
@@ -721,6 +758,7 @@ export function TahtaEditor({
               </button>
             ))}
           </div>
+          {kulube("biz")}
           {tur === "taktik" ? (
             <>
               <h3 className="mb-3 mt-5 text-base font-black">Rakip diziliş</h3>
@@ -740,6 +778,7 @@ export function TahtaEditor({
                   </button>
                 ))}
               </div>
+              {kulube("rakip")}
             </>
           ) : null}
         </section>
@@ -827,6 +866,15 @@ export function TahtaEditor({
                 />
                 <p className="text-xs text-soluk">Notu olan oyuncunun üstünde turuncu bir "i" görünür.</p>
               </div>
+              {tam.yedekler?.[oyuncuTarafi(seciliOyuncu)]?.length ? (
+                <YedekKulubesi
+                  yedekler={tam.yedekler[oyuncuTarafi(seciliOyuncu)] ?? []}
+                  taraf={oyuncuTarafi(seciliOyuncu)}
+                  baslik="Oyuncu değişikliği"
+                  ipucu={`Yedeğe dokun, ${seciliOyuncu.ad || "bu oyuncu"} kulübeye geçsin.`}
+                  onSec={(i) => yedekSec(oyuncuTarafi(seciliOyuncu), i)}
+                />
+              ) : null}
             </div>
           ) : (
             <p className="text-sm leading-relaxed text-soluk">Taşı aracı seçiliyken bir oyuncuya dokun; numarasını ve ismini buradan yaz.</p>

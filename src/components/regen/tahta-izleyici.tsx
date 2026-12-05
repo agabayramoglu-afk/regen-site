@@ -3,6 +3,7 @@ import { useState } from "react";
 import { geometri, type Katmanlar, type Tahta } from "@/lib/regen/board";
 import { useKareOynatici } from "./kare-oynatici";
 import { TahtaSvg } from "./tahta-svg";
+import { YedekKulubesi } from "./yedek-kulubesi";
 
 const KATMAN_ADLARI: [keyof Katmanlar, string][] = [
   ["ofsayt", "Ofsayt çizgisi"],
@@ -51,6 +52,15 @@ export function TahtaIzleyici({ tahta, baslik }: { tahta: Tahta; baslik: string 
               ))
             : null}
         </div>
+      ) : null}
+      {tahta.yedekler?.biz?.length || tahta.yedekler?.rakip?.length ? (
+        <details className="regen-cam mt-3 rounded-2xl px-4 py-3">
+          <summary className="cursor-pointer text-sm font-extrabold">Yedek kulübesi</summary>
+          <div className="grid gap-x-6 sm:grid-cols-2">
+            {tahta.yedekler?.biz?.length ? <YedekKulubesi yedekler={tahta.yedekler.biz} taraf="biz" baslik={tahta.yedekler?.rakip?.length ? "Bizim yedekler" : "Yedekler"} /> : null}
+            {tahta.yedekler?.rakip?.length ? <YedekKulubesi yedekler={tahta.yedekler.rakip} taraf="rakip" baslik="Rakip yedekler" /> : null}
+          </div>
+        </details>
       ) : null}
     </div>
   );

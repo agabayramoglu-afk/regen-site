@@ -47,7 +47,7 @@ export function TakimSecici({ etiket, taraf, onSec }: { etiket: string; taraf: "
           ))}
         </select>
       </div>
-      {secili ? <span className="text-[11px] text-soluk">Muhtemel 11 · {secili.kaynak}. İsimleri oyuncuya dokunup değiştirebilirsin.</span> : null}
+      {secili ? <span className="text-[11px] text-soluk">Muhtemel 11 · {secili.kaynak}. Yedekler kulüp kadrolarından. İsimleri oyuncuya dokunup değiştirebilirsin.</span> : null}
     </div>
   );
 }

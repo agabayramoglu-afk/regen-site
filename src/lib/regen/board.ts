@@ -83,7 +83,18 @@ export type Tahta = {
   katmanlar?: Katmanlar;
   /** Hareketli taktik: ilk kare tahtanın kendisi, buradakiler sonraki kareler. */
   kareler?: Kare[];
+  /** Takım şablonundan gelen yedek kulübesi (ilk 11 dışındaki kadro). */
+  yedekler?: { biz?: YedekOyuncu[]; rakip?: YedekOyuncu[] };
 };
+
+export type Mevki = "KL" | "DF" | "OS" | "FV";
+export type YedekOyuncu = { no: string; ad: string; m: Mevki };
+export const MEVKI_ADI: Record<Mevki, string> = { KL: "Kaleci", DF: "Defans", OS: "Orta saha", FV: "Forvet" };
+const MEVKILER: Mevki[] = ["KL", "DF", "OS", "FV"];
+export const MAKS_YEDEK = 30;
+
+/** Oyuncunun hangi tarafa ait olduğu (kaleciler dahil). */
+export const oyuncuTarafi = (o: Oyuncu): "biz" | "rakip" => (o.takim === "rakip" || o.takim === "rakip_kaleci" ? "rakip" : "biz");
 
 export type Katmanlar = { ofsayt?: boolean; pas?: boolean; alan?: boolean };
 export type Kare = { oyuncular: Oyuncu[]; top: { x: number; y: number } | null; isaretler: Isaret[] };
@@ -295,7 +306,11 @@ export function dizilisDegistir(t: Tahta, dizilis: string, taraf: "biz" | "rakip
 }
 
 /** Hazır takım şablonunu (diziliş + oyuncu adları) bir tarafa uygular; diğer taraf korunur. */
-export function sablonUygula(t: Tahta, sablon: { dizilis: string; oyuncular: string[] }, taraf: "biz" | "rakip"): Tahta {
+export function sablonUygula(
+  t: Tahta,
+  sablon: { dizilis: string; oyuncular: string[]; numaralar?: string[]; yedekler?: [string, string, string][] },
+  taraf: "biz" | "rakip",
+): Tahta {
   const dizilis = DIZILISLER[sablon.dizilis] ? sablon.dizilis : "4-2-3-1";
   // Şablonda iki takım da kendi yarı sahasına dizilir (maç önü kadro grafiği gibi); isimler üst üste binmez.
   const yarim = (x: number) => 2 + x * 0.64;
@@ -303,7 +318,15 @@ export function sablonUygula(t: Tahta, sablon: { dizilis: string; oyuncular: str
     ...o,
     x: Math.round((taraf === "biz" ? yarim(o.x) : SAHA_EN - yarim(SAHA_EN - o.x)) * 10) / 10,
     ad: (sablon.oyuncular[i] ?? "").slice(0, 24),
+    no: (sablon.numaralar?.[i] || o.no).slice(0, 3),
   }));
+  const kulube: YedekOyuncu[] = (sablon.yedekler ?? []).slice(0, MAKS_YEDEK).map(([no, ad, m]) => ({
+    no: no.slice(0, 3),
+    ad: ad.slice(0, 24),
+    m: MEVKILER.includes(m as Mevki) ? (m as Mevki) : "OS",
+  }));
+  const yedekler = { ...(t.yedekler ?? {}), [taraf]: kulube };
+  if (!kulube.length) delete yedekler[taraf];
   const digerleri = t.oyuncular.filter((o) =>
     taraf === "biz" ? o.takim === "rakip" || o.takim === "rakip_kaleci" : o.takim === "biz" || o.takim === "kaleci",
   );
@@ -312,7 +335,45 @@ export function sablonUygula(t: Tahta, sablon: { dizilis: string; oyuncular: str
     dizilis: taraf === "biz" ? dizilis : t.dizilis,
     rakipDizilis: taraf === "rakip" ? dizilis : t.rakipDizilis,
     oyuncular: taraf === "biz" ? [...yeni, ...digerleri] : [...digerleri, ...yeni],
+    yedekler: Object.keys(yedekler).length ? yedekler : undefined,
   };
+}
+
+/**
+ * Oyuncu değişikliği: sahadaki oyuncu ile kulübedeki yedek yer değiştirir.
+ * Oyuncu tüm karelerde aynı kimlikle güncellenir; çıkan oyuncu kulübeye, yedeğin yerine girer.
+ */
+export function oyuncuDegistir(t: Tahta, oyuncuId: string, yedekSira: number): Tahta {
+  const oyuncu = t.oyuncular.find((o) => o.id === oyuncuId) ?? t.kareler?.flatMap((k) => k.oyuncular).find((o) => o.id === oyuncuId);
+  if (!oyuncu) return t;
+  const taraf = oyuncuTarafi(oyuncu);
+  const kulube = t.yedekler?.[taraf];
+  const giren = kulube?.[yedekSira];
+  if (!kulube || !giren) return t;
+  const kaleci = oyuncu.takim === "kaleci" || oyuncu.takim === "rakip_kaleci";
+  const cikan: YedekOyuncu = { no: oyuncu.no, ad: oyuncu.ad, m: kaleci ? "KL" : giren.m === "KL" ? "OS" : giren.m };
+  // Not çıkan oyuncuya aitti; giren oyuncuya taşınmaz.
+  const temiz = (o: Oyuncu): Oyuncu => {
+    if (o.id !== oyuncuId) return o;
+    const { not: _not, ...kalan } = o;
+    return { ...kalan, ad: giren.ad, no: giren.no || o.no };
+  };
+  return {
+    ...t,
+    oyuncular: t.oyuncular.map(temiz),
+    ...(t.kareler ? { kareler: t.kareler.map((k) => ({ ...k, oyuncular: k.oyuncular.map(temiz) })) } : {}),
+    yedekler: { ...t.yedekler, [taraf]: kulube.map((y, i) => (i === yedekSira ? cikan : y)) },
+  };
+}
+
+function yedekTemizle(v: unknown): YedekOyuncu[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, MAKS_YEDEK).flatMap((y) => {
+    const r = (y ?? {}) as Record<string, unknown>;
+    const ad = typeof r.ad === "string" ? r.ad.slice(0, 24) : "";
+    if (!ad.trim()) return [];
+    return [{ no: typeof r.no === "string" ? r.no.slice(0, 3) : "", ad, m: MEVKILER.includes(r.m as Mevki) ? (r.m as Mevki) : "OS" }];
+  });
 }
 
 const TURLER: IsaretTur[] = ["pas", "kosu", "surme", "rakip", "cember", "rakip_cember", "soru", "etiket", "alan", "olcu", "boya"];
@@ -382,6 +443,10 @@ export function tahtaTemizle(girdi: unknown): Tahta | null {
   const kareler = Array.isArray(g.kareler)
     ? g.kareler.slice(0, MAKS_KARE - 1).filter((x): x is Record<string, unknown> => !!x && typeof x === "object").map((x) => kareTemizle(x, ymax))
     : [];
+  const yg = (g.yedekler && typeof g.yedekler === "object" ? g.yedekler : {}) as Record<string, unknown>;
+  const yBiz = yedekTemizle(yg.biz);
+  const yRakip = yedekTemizle(yg.rakip);
+  const yedekler = yBiz.length || yRakip.length ? { ...(yBiz.length ? { biz: yBiz } : {}), ...(yRakip.length ? { rakip: yRakip } : {}) } : null;
   return {
     v: 1,
     tur,
@@ -392,6 +457,7 @@ export function tahtaTemizle(girdi: unknown): Tahta | null {
     ...kareTemizle(g, ymax),
     ...(Object.keys(katmanlar).length ? { katmanlar } : {}),
     ...(kareler.length ? { kareler } : {}),
+    ...(yedekler ? { yedekler } : {}),
   };
 }
 
