@@ -7,6 +7,7 @@ import {
   bosTahta,
   DIZILIS_ADLARI,
   dizilisDegistir,
+  sablonUygula,
   egriHesapla,
   kareGoster,
   kareYaz,
@@ -23,6 +24,8 @@ import {
 import { kompaktlik, RENK, TahtaSvg } from "./tahta-svg";
 import { dikeyIndir, dosyaAdi, gorselYukle, yatayIndir } from "./disa-aktar";
 import { useKareOynatici } from "./kare-oynatici";
+import { TakimSecici } from "./takim-secici";
+import type { TakimSablonu } from "@/lib/regen/takimlar";
 import { alanHakimiyeti, ofsaytCizgisi, pasAcilari } from "@/lib/regen/analiz";
 import { HAZIR_KLASORLER } from "@/lib/regen/profil";
 
@@ -411,6 +414,18 @@ export function TahtaEditor({
     setAktifKare(Math.max(0, aktif - 1));
   };
 
+  const otoBaslik = useRef<{ biz?: string; rakip?: string; metin: string }>({ metin: "" });
+  const takimSec = (sablon: TakimSablonu, taraf: "biz" | "rakip") => {
+    degistir((t) => sablonUygula(t, sablon, taraf));
+    setSecili(null);
+    const o = otoBaslik.current;
+    o[taraf] = sablon.ad;
+    const yeni = [o.biz, o.rakip].filter(Boolean).join(" - ");
+    // Başlık boşsa ya da daha önce otomatik doldurulduysa takım adlarıyla güncelle.
+    setBaslik((b) => (!b.trim() || b === o.metin ? yeni : b));
+    o.metin = yeni;
+  };
+
   const katmanDegis = (k: keyof Katmanlar) =>
     degistir((t) => {
       const yeni = { ...(t.katmanlar ?? {}), [k]: !t.katmanlar?.[k] };
@@ -690,6 +705,7 @@ export function TahtaEditor({
         {tahta.arkaplan ? null : (
         <section className="regen-cam rounded-3xl p-5">
           <h2 className="mb-3 text-lg font-black">{tur === "dizilis" ? "Diziliş" : "Bizim diziliş"}</h2>
+          <TakimSecici etiket={tur === "dizilis" ? "Takım şablonu" : "Bizim takım (turuncu)"} taraf="biz" onSec={(t) => takimSec(t, "biz")} />
           <div className="flex flex-wrap gap-2">
             {DIZILIS_ADLARI.map((d) => (
               <button
@@ -708,6 +724,7 @@ export function TahtaEditor({
           {tur === "taktik" ? (
             <>
               <h3 className="mb-3 mt-5 text-base font-black">Rakip diziliş</h3>
+              <TakimSecici etiket="Rakip takım (siyah)" taraf="rakip" onSec={(t) => takimSec(t, "rakip")} />
               <div className="flex flex-wrap gap-2">
                 {DIZILIS_ADLARI.map((d) => (
                   <button

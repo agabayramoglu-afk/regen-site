@@ -194,6 +194,39 @@ export const DIZILISLER: Record<string, Konum[]> = {
     [42, 20, "8"], [38, 34, "10"], [42, 48, "7"],
     [62, 26, "9"], [64, 42, "11"],
   ],
+  "3-4-2-1": [
+    [5, 34, "1"],
+    [20, 18, "5"], [18, 34, "4"], [20, 50, "6"],
+    [42, 8, "3"], [38, 26, "8"], [38, 42, "14"], [42, 60, "2"],
+    [57, 24, "10"], [57, 44, "7"],
+    [70, 34, "9"],
+  ],
+  "3-4-1-2": [
+    [5, 34, "1"],
+    [20, 18, "5"], [18, 34, "4"], [20, 50, "6"],
+    [42, 8, "3"], [38, 26, "8"], [38, 42, "14"], [42, 60, "2"],
+    [55, 34, "10"],
+    [67, 25, "11"], [67, 43, "9"],
+  ],
+  "3-1-4-2": [
+    [5, 34, "1"],
+    [20, 18, "5"], [18, 34, "4"], [20, 50, "3"],
+    [32, 34, "6"],
+    [46, 8, "11"], [44, 26, "8"], [44, 42, "10"], [46, 60, "2"],
+    [66, 26, "9"], [66, 42, "7"],
+  ],
+  "4-5-1": [
+    [5, 34, "1"],
+    [22, 10, "3"], [20, 26, "5"], [20, 42, "4"], [22, 58, "2"],
+    [46, 10, "11"], [41, 23, "8"], [36, 34, "6"], [41, 45, "10"], [46, 58, "7"],
+    [68, 34, "9"],
+  ],
+  "5-4-1": [
+    [5, 34, "1"],
+    [25, 6, "3"], [19, 20, "5"], [17, 34, "4"], [19, 48, "6"], [25, 62, "2"],
+    [44, 12, "11"], [40, 27, "8"], [40, 41, "10"], [44, 56, "7"],
+    [66, 34, "9"],
+  ],
 };
 
 export const DIZILIS_ADLARI = Object.keys(DIZILISLER);
@@ -258,6 +291,27 @@ export function dizilisDegistir(t: Tahta, dizilis: string, taraf: "biz" | "rakip
     dizilis: taraf === "biz" ? dizilis : t.dizilis,
     rakipDizilis: taraf === "rakip" ? dizilis : t.rakipDizilis,
     oyuncular: taraf === "biz" ? [...birlesik, ...digerleri] : [...digerleri, ...birlesik],
+  };
+}
+
+/** Hazır takım şablonunu (diziliş + oyuncu adları) bir tarafa uygular; diğer taraf korunur. */
+export function sablonUygula(t: Tahta, sablon: { dizilis: string; oyuncular: string[] }, taraf: "biz" | "rakip"): Tahta {
+  const dizilis = DIZILISLER[sablon.dizilis] ? sablon.dizilis : "4-2-3-1";
+  // Şablonda iki takım da kendi yarı sahasına dizilir (maç önü kadro grafiği gibi); isimler üst üste binmez.
+  const yarim = (x: number) => 2 + x * 0.64;
+  const yeni = takimKur(dizilis, taraf).map((o, i) => ({
+    ...o,
+    x: Math.round((taraf === "biz" ? yarim(o.x) : SAHA_EN - yarim(SAHA_EN - o.x)) * 10) / 10,
+    ad: (sablon.oyuncular[i] ?? "").slice(0, 24),
+  }));
+  const digerleri = t.oyuncular.filter((o) =>
+    taraf === "biz" ? o.takim === "rakip" || o.takim === "rakip_kaleci" : o.takim === "biz" || o.takim === "kaleci",
+  );
+  return {
+    ...t,
+    dizilis: taraf === "biz" ? dizilis : t.dizilis,
+    rakipDizilis: taraf === "rakip" ? dizilis : t.rakipDizilis,
+    oyuncular: taraf === "biz" ? [...yeni, ...digerleri] : [...digerleri, ...yeni],
   };
 }
 
